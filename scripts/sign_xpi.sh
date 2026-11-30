@@ -28,8 +28,8 @@ if [ -f "$ROOT_DIR/vendor/key2pdf/dist/key2pdf.bundle.js" ]; then
   sh "$SCRIPT_DIR/sync_key2pdf.sh"
 fi
 
-VERSION=$(grep '"version"' "$SOURCE_DIR/manifest.json" | sed -E 's/.*"version": "([^"]+)".*/\\1/')
-if echo "$VERSION" | grep -Eq '^[0-9]+\\.[0-9]+$'; then
+VERSION=$(grep '"version"' "$SOURCE_DIR/manifest.json" | sed -E 's/.*"version": "([^"]+)".*/\1/')
+if echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+$'; then
   TAG_NAME="v${VERSION}.0"
 else
   TAG_NAME="v${VERSION}"
@@ -69,7 +69,7 @@ XPI_SIZE=$(ls -lh "$XPI_FILE" | awk '{print $5}')
 echo "[XPI Signer] Signed XPI created: $XPI_FILE ($XPI_SIZE)"
 
 if [ "$1" = "--upload" ]; then
-  ORIGIN_REPO=$(git -C "$ROOT_DIR" remote get-url origin 2>/dev/null | sed -E 's#.*github\\.com[:/]([^/]+/[^/.]+)(\\.git)?$#\\1#')
+  ORIGIN_REPO=$(git -C "$ROOT_DIR" remote get-url origin 2>/dev/null | sed -E 's#.*github\.com[:/]([^/]+/[^/.]+)(\.git)?$#\1#')
   echo "[XPI Signer] Uploading artifact to GitHub Release ${TAG_NAME} (${ORIGIN_REPO:-default})..."
   if [ -n "$ORIGIN_REPO" ]; then
     gh release upload "$TAG_NAME" "$XPI_FILE" -R "$ORIGIN_REPO" --clobber
