@@ -14,7 +14,7 @@ CHROMIUM_DIR="$DIST_DIR/chromium"
 CHROMIUM_ZIP="$DIST_DIR/manaba_extension_chromium_v${VERSION_UNDERSCORE}.zip"
 SOURCE_ZIP="$DIST_DIR/manaba_extension_source_v${VERSION_UNDERSCORE}.zip"
 
-if [ -f "$ROOT_DIR/vendor/key2pdf/dist/key2pdf.bundle.js" ]; then
+if [ -f "$ROOT_DIR/vendor/key2pdf/scripts/build.ts" ]; then
   sh "$SCRIPT_DIR/sync_key2pdf.sh"
 fi
 
@@ -44,7 +44,7 @@ rm -f "$SOURCE_ZIP"
   done
   # shellcheck disable=SC2086
   zip -FS -r "$SOURCE_ZIP" $INCLUDE_PATHS \
-    -x "*.DS_Store" "*__MACOSX*" "*.git*" "*/.git" "vendor/key2pdf/.git/*" "dist/*"
+    -x "*.DS_Store" "*__MACOSX*" "*.git*" "*/.git" "vendor/key2pdf/.git/*" "vendor/key2pdf/dist/*" "dist/*"
 )
 
 echo "[Packager] Created:"
