@@ -3,6 +3,7 @@
     "renameFeatureEnabled": true,
     "alwaysConvertKeyToPdf": true,
     "keepOriginalKeyOnFail": true,
+    "multiPreviewEnabled": true,
     "converterEndpointUrl": ""
   },
   "deadlineGuard": {
@@ -101,7 +102,13 @@
     "keyConvertedIworkNotice": "{filename} を拡張機能内で PDF 変換しました。",
     "keyConvertedEndpointNotice": "{filename} を変換サーバー経由で PDF 化しました。",
     "keyConvertUnsupportedNotice": "{filename} には内蔵プレビュー PDF が含まれていません（設定で外部/ローカル変換サーバーURLを指定できます）。",
-    "keyFallbackDownloadNotice": "PDF 変換できないため元の .key ファイルを保存します: {filename}"
+    "keyFallbackDownloadNotice": "PDF 変換できないため元の .key ファイルを保存します: {filename}",
+    "keyPreviewLoadingLabel": "PDF準備中…",
+    "keyPreviewLoadingTitle": "ページ読み込み時に .key を PDF へ事前変換しています",
+    "keyPreviewReadyLabel": "PDF表示",
+    "keyPreviewReadyTitle": "{filename} をプレビュー表示（クリックで別ウィンドウを開きます）",
+    "keyPreviewFailedLabel": "PDF変換不可",
+    "keyPreviewFailedTitle": "事前変換に失敗しました（クリックして再試行できます）"
   },
   "popup": {
     "title": "manaba Extension 設定",

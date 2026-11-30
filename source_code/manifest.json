@@ -50,6 +50,7 @@
         "content/dom_adapter.js",
         "content/rename_tx.js",
         "content/file_renamer.js",
+        "content/preview_manager.js",
         "content/key_downloader.js",
         "content.js"
       ]

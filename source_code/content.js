@@ -11,6 +11,7 @@
       this.config = null;
       this.ui = null;
       this.renamer = null;
+      this.previewManager = null;
       this.keyDownloader = null;
     }
 
@@ -24,7 +25,14 @@
       this.renamer = new root.ManabaFileRenamer(this.config, this.ui);
       await this.renamer.init(settings);
 
-      this.keyDownloader = new root.ManabaKeyDownloader(this.config, this.ui);
+      this.previewManager = root.ManabaPreviewManager
+        ? new root.ManabaPreviewManager(this.config)
+        : null;
+      this.previewManager?.init(settings);
+
+      this.keyDownloader = new root.ManabaKeyDownloader(this.config, this.ui, {
+        previewManager: this.previewManager,
+      });
       this.keyDownloader.init(settings);
 
       const api = root.BrowserApi.getRawApi();
@@ -34,6 +42,7 @@
         if (changes[key]?.newValue) {
           const updated = { ...this.config.defaults, ...changes[key].newValue };
           this.renamer?.updateSettings(updated);
+          this.previewManager?.updateSettings(updated);
           this.keyDownloader?.updateSettings(updated);
         }
       });

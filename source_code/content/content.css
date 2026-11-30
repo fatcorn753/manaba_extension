@@ -41,6 +41,40 @@
   opacity: 0.65;
 }
 
+.manaba-ext-preview-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  padding: 2px 9px;
+  border: 1px solid #2563eb;
+  border-radius: var(--manaba-ext-radius);
+  background: var(--manaba-ext-surface);
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  cursor: pointer;
+  vertical-align: middle;
+  transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.manaba-ext-preview-btn:hover:not(:disabled) {
+  background: #2563eb;
+  color: var(--manaba-ext-surface);
+}
+
+.manaba-ext-preview-btn[data-state="loading"] {
+  border-color: var(--manaba-ext-border);
+  color: var(--manaba-ext-muted);
+  cursor: wait;
+}
+
+.manaba-ext-preview-btn[data-state="error"] {
+  border-color: var(--manaba-ext-warning);
+  color: var(--manaba-ext-warning);
+}
+
 .manaba-ext-dialog {
   position: fixed;
   inset: 0;

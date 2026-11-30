@@ -99,3 +99,112 @@ Deno.test("ManabaKeyDownloader.downloadAndConvert: ローカル変換成功時�
 
   delete globalThis.chrome;
 });
+
+Deno.test("ManabaKeyDownloader.preloadKeyLinks: ページ読み込み時に .key を重複なく事前変換しプレビューとダウンロードに再利用する", async () => {
+  const configText = await Deno.readTextFile(
+    new URL("../source_code/config.json", import.meta.url),
+  );
+  const config = JSON.parse(configText);
+  const embeddedPdf = new TextEncoder().encode("%PDF-1.6\n%%EOF");
+  const keyBytes = await buildTestZip([
+    { name: "QuickLook/Preview.pdf", data: embeddedPdf, deflate: true },
+  ]);
+
+  let iconInserted = false;
+  let textInsertedBtn = null;
+  let previewClickHandler = null;
+
+  const iconAnchor = {
+    href:
+      "https://cit.manaba.jp/ct/page_1930297c1673937_1074877316_1343291276/10.%20API.key?view=full",
+    textContent: "",
+    dataset: {},
+    getAttribute: (n) =>
+      n === "href" ? "page_1930297c1673937_1074877316_1343291276/10.%20API.key?view=full" : null,
+    insertAdjacentElement: () => {
+      iconInserted = true;
+    },
+  };
+  const textAnchor = {
+    href:
+      "https://cit.manaba.jp/ct/page_1930297c1673937_1074877316_1343291276/10.%20API.key?view=full",
+    textContent: "10. API.key - 2026-11-27 10:43:13",
+    dataset: {},
+    getAttribute: (n) =>
+      n === "href" ? "page_1930297c1673937_1074877316_1343291276/10.%20API.key?view=full" : null,
+    insertAdjacentElement: (_pos, btn) => {
+      textInsertedBtn = btn;
+    },
+  };
+
+  const mockDoc = {
+    body: { appendChild: () => {} },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    querySelectorAll: (sel) => (sel === "a[href]" ? [iconAnchor, textAnchor] : []),
+    createElement: (tag) => {
+      if (tag === "button") {
+        return {
+          type: "",
+          className: "",
+          dataset: {},
+          textContent: "",
+          title: "",
+          addEventListener: (_evt, fn) => {
+            previewClickHandler = fn;
+          },
+        };
+      }
+      const dlNode = {
+        href: "",
+        download: "",
+        dataset: {},
+        click: () => {},
+        remove: () => {},
+      };
+      return dlNode;
+    },
+  };
+
+  let fetchCount = 0;
+  const openedPreviews = [];
+  const downloader = new ManabaKeyDownloader(config, { showFormattedToast: () => {} }, {
+    documentRef: mockDoc,
+    locationRef: { href: "https://cit.manaba.jp/ct/page_1930297c1673937" },
+    openWindow: (url, name) => {
+      openedPreviews.push({ url, name });
+      return {};
+    },
+    fetchImpl: () => {
+      fetchCount++;
+      return Promise.resolve(new Response(keyBytes, { status: 200 }));
+    },
+  });
+
+  downloader.init({ alwaysConvertKeyToPdf: true });
+  await new Promise((r) => setTimeout(r, 20));
+
+  assert.equal(iconInserted, false);
+  assert.ok(textInsertedBtn);
+  assert.equal(textInsertedBtn.dataset.state, "ready");
+  assert.equal(textInsertedBtn.textContent, "PDF表示");
+  assert.equal(fetchCount, 1);
+
+  // プレビューボタン押下で blob: URL を開く（追加フェッチなし）
+  previewClickHandler();
+  assert.equal(openedPreviews.length, 1);
+  assert.ok(openedPreviews[0].url.startsWith("blob:"));
+
+  // リンククリック時のダウンロードもキャッシュを再利用し追加フェッチしない
+  globalThis.chrome = {
+    runtime: { sendMessage: (_m, cb) => cb?.({ ok: true }), lastError: null },
+  };
+  try {
+    const dlResult = await downloader.downloadAndConvert(textAnchor.href, "10. API.key");
+    assert.equal(dlResult.ok, true);
+    assert.equal(dlResult.filename, "10. API.pdf");
+    assert.equal(fetchCount, 1);
+  } finally {
+    delete globalThis.chrome;
+  }
+});

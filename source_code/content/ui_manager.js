@@ -53,6 +53,19 @@
     }
 
     /**
+     * .key 事前 PDF 変換プレビューボタン要素を生成する
+     * @param {string} [label]
+     * @param {string} [title]
+     * @returns {HTMLButtonElement}
+     */
+    createPreviewButton(label, title) {
+      const btn = this.#cloneTemplate("template.manaba-ext-preview-button-tpl");
+      btn.textContent = label || this.config.ui.keyPreviewLoadingLabel || "PDF準備中…";
+      btn.title = title || this.config.ui.keyPreviewLoadingTitle || "";
+      return btn;
+    }
+
+    /**
      * トースト通知を表示する
      * @param {string} message
      * @param {"info" | "warning" | "error"} [tone="info"]
