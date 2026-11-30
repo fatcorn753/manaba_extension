@@ -11,7 +11,7 @@ VERSION_UNDERSCORE=$(echo "$VERSION" | tr '.' '_')
 
 FIREFOX_ZIP="$DIST_DIR/manaba_extension_firefox_v${VERSION_UNDERSCORE}.zip"
 CHROMIUM_DIR="$DIST_DIR/chromium"
-CHROMIUM_ZIP="$DIST_DIR/manaba_extension_chromium_v${VERSION_UNDERSCORE}.zip"
+CHROMIUM_ZIP="$DIST_DIR/v${VERSION_UNDERSCORE}.zip"
 SOURCE_ZIP="$DIST_DIR/manaba_extension_source_v${VERSION_UNDERSCORE}.zip"
 
 if [ -f "$ROOT_DIR/vendor/key2pdf/scripts/build.ts" ]; then
