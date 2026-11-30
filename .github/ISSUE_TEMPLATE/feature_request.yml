@@ -1,0 +1,33 @@
+name: 機能要望 (Feature Request)
+description: 新機能の提案や既存機能の改善案を提案します
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        機能提案ありがとうございます。背景やユースケースを教えていただけると検討しやすくなります。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 解決したい課題・背景
+      description: 現在の運用や manaba 上の操作で困っていることを教えてください。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 提案する機能・改善内容
+      description: どのような機能・UI・動作があると嬉しいか記載してください。
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 検討した代替案（任意）
+      description: 他の回避策や別アプローチがあれば記載してください。
+  - type: textarea
+    id: context
+    attributes:
+      label: 補足・参考情報（任意）
+      description: 対象ブラウザ、対象となる manaba の画面、参考リンクなどがあれば記載してください。
