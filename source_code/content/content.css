@@ -10,69 +10,74 @@
   --manaba-ext-radius: 6px;
 }
 
-.manaba-ext-rename-btn {
+.manaba-ext-rename-btn,
+.manaba-ext-preview-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   margin-left: 6px;
-  padding: 2px 10px;
-  border: 1px solid var(--manaba-ext-accent);
-  border-radius: var(--manaba-ext-radius);
-  background: var(--manaba-ext-surface);
-  color: var(--manaba-ext-accent);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.5;
+  padding: 1px 7px;
+  border: 1px solid #c6c6c6;
+  border-radius: 3px;
+  background: linear-gradient(to bottom, #ffffff, #f2f2f2);
+  color: #333333;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: normal;
+  line-height: 1.45;
   cursor: pointer;
   vertical-align: middle;
-  transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+  position: relative;
+  top: -1px;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.04);
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, opacity 0.12s
+    ease;
+}
+
+.manaba-ext-rename-btn {
+  border-color: #b9c9be;
+  color: #215232;
 }
 
 .manaba-ext-rename-btn:hover:not(:disabled) {
-  background: var(--manaba-ext-accent);
-  color: var(--manaba-ext-surface);
+  background: linear-gradient(to bottom, #f7fbf8, #e6efe9);
+  border-color: #88aa93;
+  color: #163d24;
 }
 
 .manaba-ext-rename-btn[data-state="empty"],
 .manaba-ext-rename-btn:disabled {
-  border-color: var(--manaba-ext-border);
-  color: var(--manaba-ext-muted);
+  border-color: #d4d4d4;
+  background: #f5f5f5;
+  color: #888888;
+  box-shadow: none;
   cursor: not-allowed;
-  opacity: 0.65;
+  opacity: 0.7;
 }
 
 .manaba-ext-preview-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: 6px;
-  padding: 2px 9px;
-  border: 1px solid #2563eb;
-  border-radius: var(--manaba-ext-radius);
-  background: var(--manaba-ext-surface);
-  color: #1d4ed8;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.5;
-  cursor: pointer;
-  vertical-align: middle;
-  transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+  border-color: #bcc6dc;
+  color: #2449a8;
 }
 
 .manaba-ext-preview-btn:hover:not(:disabled) {
-  background: #2563eb;
-  color: var(--manaba-ext-surface);
+  background: linear-gradient(to bottom, #f6f9ff, #e7eefb);
+  border-color: #899ecc;
+  color: #1a3782;
 }
 
 .manaba-ext-preview-btn[data-state="loading"] {
-  border-color: var(--manaba-ext-border);
-  color: var(--manaba-ext-muted);
+  border-color: #d0d0d0;
+  background: #f6f6f6;
+  color: #777777;
+  box-shadow: none;
   cursor: wait;
 }
 
 .manaba-ext-preview-btn[data-state="error"] {
-  border-color: var(--manaba-ext-warning);
-  color: var(--manaba-ext-warning);
+  border-color: #d7be9e;
+  background: #fdf9f3;
+  color: #8f4f12;
 }
 
 .manaba-ext-dialog {
