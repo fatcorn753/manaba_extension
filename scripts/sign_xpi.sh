@@ -23,8 +23,8 @@ if [ -z "$AMO_JWT_ISSUER" ] || [ -z "$AMO_JWT_SECRET" ]; then
   exit 1
 fi
 
-# package.sh と同様に、key2pdf サブモジュールのバンドルが存在する場合は source_code/vendor/ へ同期する
-if [ -f "$ROOT_DIR/vendor/key2pdf/dist/key2pdf.bundle.js" ]; then
+# package.sh と同様に、key2pdf サブモジュールが存在する場合はビルドして source_code/vendor/ へ同期する
+if [ -f "$ROOT_DIR/vendor/key2pdf/scripts/build.ts" ]; then
   sh "$SCRIPT_DIR/sync_key2pdf.sh"
 fi
 
