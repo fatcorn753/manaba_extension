@@ -11,7 +11,7 @@
 2. **`.key` ファイルの自動 `.pdf` 変換（ダウンロード時）**
    - manaba から Apple Keynote（`.key`）ファイルをダウンロードする際、常に `.pdf` へ変換して保存できます（ポップアップ設定で ON/OFF 可能）。
    - **ローカル優先**: 外部依存のない純 JS ZIP パーサ（`DecompressionStream`）で `.key` 内の `QuickLook/Preview.pdf` をブラウザ内で直接抽出・保存します。
-   - **外部 / ローカル変換エンドポイント（任意）**: 内蔵プレビュー PDF を含まない近年の `.key` ファイルにも対応したい場合は、ポップアップ設定からローカル変換サーバーや Cloudflare Workers/Containers 等の変換エンドポイント URL（`POST` `multipart/form-data` で `file` を送信し `application/pdf` を返すエンドポイント）を指定できます。
+   - **外部 / ローカル変換エンドポイント（任意）**: 内蔵プレビュー PDF を含まない近年の `.key` ファイル（`10. API.key` 等）も忠実に PDF 化したい場合は、同梱の `deno task converter`（[converter/README.md](converter/README.md) 参照：macOS は Keynote/LibreOffice、Windows は LibreOffice で 100% ローカル変換）または Cloudflare Containers 等の変換エンドポイント URL をポップアップ設定で指定できます。
    - 変換できない場合でも「元の `.key` を保存」設定によりファイルを取り逃がさず保存できます。
 
 ## ディレクトリ構成
@@ -26,6 +26,7 @@ source_code/
 ├── popup/                # 拡張機能ポップアップ設定画面
 ├── shared/               # クロスブラウザ API・ファイル名処理・ZIP 解析・.key 変換
 └── icons/                # 拡張機能アイコン (16 / 48 / 128)
+converter/                # ローカル / Docker・Cloudflare 用 .key -> .pdf 変換サーバー
 tests/                    # Deno ユニットテスト
 scripts/                  # パッケージングスクリプト
 ```

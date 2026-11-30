@@ -37,10 +37,22 @@ Deno.test("FilenameUtils.toPdfFilename: .key を .pdf に変換する", () => {
   assert.equal(FilenameUtils.toPdfFilename("already.pdf"), "already.pdf");
 });
 
-Deno.test("FilenameUtils.extractFilenameFromContentDisposition: UTF-8 と通常 filename を抽出する", () => {
+Deno.test("FilenameUtils.extractFilenameFromContentDisposition: UTF-8・RFC2231継続形式・通常filenameを抽出する", () => {
   assert.equal(
     FilenameUtils.extractFilenameFromContentDisposition(
       "attachment; filename=\"slide.key\"; filename*=UTF-8''%E8%AC%9B%E7%BE%A9.key",
+    ),
+    "講義.key",
+  );
+  assert.equal(
+    FilenameUtils.extractFilenameFromContentDisposition(
+      "attachment;  filename*0*=utf-8''10.%20API.key",
+    ),
+    "10. API.key",
+  );
+  assert.equal(
+    FilenameUtils.extractFilenameFromContentDisposition(
+      "attachment; filename*0*=utf-8''%E8%AC%9B; filename*1*=%E7%BE%A9.key",
     ),
     "講義.key",
   );
