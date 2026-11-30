@@ -204,7 +204,7 @@
           } else if (obj.kind === "chart") {
             IworkPdfRenderer.#drawChart(ctx, obj);
           } else {
-            IworkPdfRenderer.#drawShape(ctx, obj);
+            IworkPdfRenderer.#drawShape(ctx, obj, scene.blocks || []);
           }
         } catch {
           // 個別オブジェクトの描画エラーでスライド全体を落とさない
@@ -226,7 +226,7 @@
       );
       for (const block of blocks) {
         try {
-          IworkPdfRenderer.#drawTextBlock(ctx, block);
+          IworkPdfRenderer.#drawTextBlock(ctx, block, sceneW, sceneH);
         } catch {
           // ignore text block draw errors
         }
@@ -306,7 +306,7 @@
           const cx = x + w / 2;
           const cy = y + h / 2;
           ctx.translate(cx, cy);
-          ctx.rotate(obj.angle);
+          ctx.rotate(IworkPdfRenderer.#toCanvasRadians(obj.angle));
           ctx.drawImage(bitmap, -w / 2, -h / 2, w, h);
         } else {
           ctx.drawImage(bitmap, x, y, w, h);
@@ -339,7 +339,7 @@
       throw new Error("Image decoding unavailable");
     }
 
-    static #drawShape(ctx, obj) {
+    static #drawShape(ctx, obj, blocks = []) {
       const x = Number(obj.x) || 0;
       const y = Number(obj.y) || 0;
       const w = Math.abs(Number(obj.width) || 0);
@@ -349,23 +349,35 @@
       ctx.save();
       if (obj.angle) {
         ctx.translate(x + w / 2, y + h / 2);
-        ctx.rotate(obj.angle);
+        ctx.rotate(IworkPdfRenderer.#toCanvasRadians(obj.angle));
         ctx.translate(-(x + w / 2), -(y + h / 2));
       }
+
+      if (w === 0 || h === 0) {
+        ctx.strokeStyle = "#64748b";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + w, y + h);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+
       ctx.fillStyle = "rgba(241, 245, 249, 0.7)";
       ctx.strokeStyle = "#94a3b8";
       ctx.lineWidth = 1.5;
       const r = Math.max(0, Math.min(12, w / 4, h / 4));
       ctx.beginPath();
-      if (typeof ctx.roundRect === "function" && w > 0 && h > 0) {
+      if (typeof ctx.roundRect === "function") {
         ctx.roundRect(x, y, w, h, r);
       } else {
         ctx.rect(x, y, Math.max(1, w), Math.max(1, h));
       }
-      if (w > 0 && h > 0) ctx.fill();
+      ctx.fill();
       ctx.stroke();
 
-      if (obj.text && w > 0 && h > 0) {
+      if (obj.text && !IworkPdfRenderer.#hasMatchingTextBlock(obj, blocks)) {
         ctx.fillStyle = "#1e293b";
         ctx.font = `18px ${FONT_STACK}`;
         ctx.textAlign = "center";
@@ -378,6 +390,26 @@
         );
       }
       ctx.restore();
+    }
+
+    static #hasMatchingTextBlock(obj, blocks) {
+      const cleanObjText = IworkPdfRenderer.#sanitizeText(obj.text);
+      if (!cleanObjText || !Array.isArray(blocks) || blocks.length === 0) {
+        return false;
+      }
+      const targetId = obj.id != null ? `text-${obj.id}` : null;
+      return blocks.some((b) => {
+        if (!b) return false;
+        if (targetId && b.id === targetId) return true;
+        return Math.abs((Number(b.x) || 0) - (Number(obj.x) || 0)) < 2 &&
+          Math.abs((Number(b.y) || 0) - (Number(obj.y) || 0)) < 2 &&
+          IworkPdfRenderer.#sanitizeText(b.text) === cleanObjText;
+      });
+    }
+
+    static #toCanvasRadians(angleDegrees) {
+      // Keynote (iWork) は反時計回りの度数法で角度を保持するため Canvas 用に符号反転しラジアン変換する
+      return (-(Number(angleDegrees) || 0) * Math.PI) / 180;
     }
 
     static #drawChart(ctx, obj) {
@@ -481,11 +513,57 @@
       ctx.restore();
     }
 
-    static #drawTextBlock(ctx, block) {
+    static #resolveLineHeight(rawLineHeight) {
+      // iwork_parser が 0.3 等（行間補正由来の小数値）を返す場合、行重なりを防ぐため 1.25 に正規化する
+      const value = Number(rawLineHeight);
+      if (!Number.isFinite(value) || value <= 0) return 1.25;
+      return value >= 1.0 ? value : 1.25;
+    }
+
+    static #resolveReadableTextColor(rawColor) {
+      const color = String(rawColor || "#172033");
+      const match = color.match(
+        /rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i,
+      );
+      if (!match) return color;
+      const r = Number(match[1]);
+      const g = Number(match[2]);
+      const b = Number(match[3]);
+      const a = match[4] !== undefined ? Number(match[4]) : 1;
+      const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+      if (luminance > 150) {
+        const scale = 0.45;
+        return `rgba(${Math.round(r * scale)}, ${Math.round(g * scale)}, ${
+          Math.round(b * scale)
+        }, ${a})`;
+      }
+      return color;
+    }
+
+    static #drawTextBlock(ctx, block, sceneW = 1920, sceneH = 1080) {
       const pad = block.padding || { top: 0, right: 0, bottom: 0, left: 0 };
-      const boxW = Math.max(20, (block.width || 200) - pad.left - pad.right);
+      const align = block.align || "left";
+      const blockX = Number(block.x) || 0;
+      const blockY = Number(block.y) || 0;
+      const rawW = Number(block.width) || 200;
+      const rawH = Number(block.height) || 0;
+      const isWideFallback = rawW >= sceneW && blockX > 0;
+      const isAutoHeightFallback = rawH <= 48;
+
+      let boxW = Math.max(20, rawW - pad.left - pad.right);
+      if (isWideFallback) {
+        if (align === "left") {
+          boxW = Math.max(80, sceneW - blockX - pad.left - pad.right - 4);
+        } else if (align === "center") {
+          const halfSpan = Math.max(80, Math.min(blockX, sceneW - blockX));
+          boxW = Math.min(sceneW - 40, halfSpan * 2);
+        } else if (align === "right") {
+          boxW = Math.max(80, blockX - 20);
+        }
+      }
+
       const baseFontSize = Math.max(10, Number(block.fontSize) || 20);
-      const lineHeightPx = baseFontSize * (Number(block.lineHeight) || 1.25);
+      const lineHeightPx = baseFontSize * IworkPdfRenderer.#resolveLineHeight(block.lineHeight);
 
       const paragraphs = block.paragraphs?.length
         ? block.paragraphs
@@ -504,7 +582,9 @@
         const firstRun = para.runs?.[0] || {};
         const bold = Boolean(firstRun.bold ?? para.bold ?? block.bold);
         const italic = Boolean(firstRun.italic ?? para.italic ?? block.italic);
-        const color = firstRun.color || para.color || block.color || "#172033";
+        const color = IworkPdfRenderer.#resolveReadableTextColor(
+          firstRun.color || para.color || block.color || "#172033",
+        );
         const bulletPrefix = para.bullet ? "• " : "";
         const font = `${italic ? "italic " : ""}${
           bold ? "700 " : ""
@@ -523,25 +603,40 @@
 
       if (linesToDraw.length === 0) return;
 
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(block.x, block.y, block.width || 2000, block.height || 2000);
-      ctx.clip();
-
       const totalTextHeight = linesToDraw.length * lineHeightPx;
-      let startY = block.y + pad.top;
-      if (block.verticalAlign === "middle") {
-        startY = block.y + Math.max(pad.top, ((block.height || 0) - totalTextHeight) / 2);
+      let startY = blockY + pad.top;
+      if (isAutoHeightFallback && totalTextHeight > rawH) {
+        // 自動サイズフォールバック (height<=48) では配置座標を基準に縦位置を決定する
+        if (block.verticalAlign === "middle") {
+          startY = blockY - totalTextHeight / 2;
+        } else if (block.verticalAlign === "bottom") {
+          startY = blockY - totalTextHeight;
+        }
+      } else if (block.verticalAlign === "middle") {
+        startY = blockY + Math.max(pad.top, (rawH - totalTextHeight) / 2);
       } else if (block.verticalAlign === "bottom") {
-        startY = block.y + Math.max(pad.top, (block.height || 0) - pad.bottom - totalTextHeight);
+        startY = blockY + Math.max(pad.top, rawH - pad.bottom - totalTextHeight);
+      }
+      if (isAutoHeightFallback && startY < 4) {
+        startY = 4;
       }
 
-      const align = block.align || "left";
-      const anchorX = align === "center"
-        ? block.x + pad.left + boxW / 2
+      const anchorX = isWideFallback && align !== "left"
+        ? blockX
+        : align === "center"
+        ? blockX + pad.left + boxW / 2
         : align === "right"
-        ? block.x + pad.left + boxW
-        : block.x + pad.left;
+        ? blockX + pad.left + boxW
+        : blockX + pad.left;
+
+      ctx.save();
+      ctx.beginPath();
+      const clipX = isWideFallback && align !== "left" ? 0 : blockX;
+      const clipY = isAutoHeightFallback ? 0 : blockY;
+      const clipW = isWideFallback ? sceneW - clipX : rawW || sceneW;
+      const clipH = isAutoHeightFallback ? sceneH : rawH || sceneH;
+      ctx.rect(clipX, clipY, Math.max(1, clipW), Math.max(1, clipH));
+      ctx.clip();
 
       ctx.textAlign = align;
       ctx.textBaseline = "top";
