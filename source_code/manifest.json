@@ -36,7 +36,7 @@
       "matches": ["https://*.manaba.jp/*"],
       "css": ["content/content.css"],
       "js": [
-        "vendor/iwork_parser.js",
+        "vendor/key2pdf.bundle.js",
         "shared/browser_api.js",
         "shared/config_loader.js",
         "shared/filename_utils.js",

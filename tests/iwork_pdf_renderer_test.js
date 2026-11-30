@@ -258,6 +258,38 @@ Deno.test("IworkPdfRenderer.renderKeyToPdf: パーサ失敗時と Canvas 非対�
   }
 });
 
+Deno.test("IworkPdfRenderer.renderKeyToPdf: Key2Pdf サブモジュールエンジン利用可能時は優先委譲する", async () => {
+  const originalParser = globalThis.ManabaExtIworkParser;
+  const originalKey2Pdf = globalThis.Key2Pdf;
+
+  let receivedOptions = null;
+  globalThis.ManabaExtIworkParser = { __decodeRaw: () => Promise.resolve({}) };
+  globalThis.Key2Pdf = {
+    Key2Pdf: {
+      renderKeyToPdf(_bytes, opts) {
+        receivedOptions = opts;
+        return Promise.resolve({
+          ok: true,
+          pdfBytes: new TextEncoder().encode("%PDF-1.4\n"),
+          pageCount: 3,
+          source: "key2pdf-renderer",
+        });
+      },
+    },
+  };
+
+  try {
+    const res = await IworkPdfRenderer.renderKeyToPdf(new Uint8Array([1, 2, 3]));
+    assert.equal(res.ok, true);
+    assert.equal(res.pageCount, 3);
+    assert.equal(res.source, "key2pdf-renderer");
+    assert.equal(receivedOptions.maxRenderWidth, 1920);
+  } finally {
+    globalThis.ManabaExtIworkParser = originalParser;
+    globalThis.Key2Pdf = originalKey2Pdf;
+  }
+});
+
 Deno.test("IworkPdfRenderer.renderKeyToPdf: 負サイズの roundRect と OffscreenCanvas 失敗時の HTMLCanvas フォールバックに対応する", async () => {
   const originalParser = globalThis.ManabaExtIworkParser;
   const originalOffscreenCanvas = globalThis.OffscreenCanvas;
@@ -456,5 +488,37 @@ Deno.test("IworkPdfRenderer.renderKeyToPdf: lineHeight正規化・自動サイ�
   } finally {
     globalThis.ManabaExtIworkParser = originalParser;
     globalThis.OffscreenCanvas = originalOffscreenCanvas;
+  }
+});
+
+Deno.test("IworkPdfRenderer.renderKeyToPdf: Key2Pdf サブモジュールエンジン利用可能時は優先委譲する", async () => {
+  const originalParser = globalThis.ManabaExtIworkParser;
+  const originalKey2Pdf = globalThis.Key2Pdf;
+
+  let receivedOptions = null;
+  globalThis.ManabaExtIworkParser = { __decodeRaw: () => Promise.resolve({}) };
+  globalThis.Key2Pdf = {
+    Key2Pdf: {
+      renderKeyToPdf(_bytes, opts) {
+        receivedOptions = opts;
+        return Promise.resolve({
+          ok: true,
+          pdfBytes: new TextEncoder().encode("%PDF-1.4\n"),
+          pageCount: 3,
+          source: "key2pdf-renderer",
+        });
+      },
+    },
+  };
+
+  try {
+    const res = await IworkPdfRenderer.renderKeyToPdf(new Uint8Array([1, 2, 3]));
+    assert.equal(res.ok, true);
+    assert.equal(res.pageCount, 3);
+    assert.equal(res.source, "key2pdf-renderer");
+    assert.equal(receivedOptions.maxRenderWidth, 1920);
+  } finally {
+    globalThis.ManabaExtIworkParser = originalParser;
+    globalThis.Key2Pdf = originalKey2Pdf;
   }
 });

@@ -1,0 +1,3 @@
+[submodule "vendor/key2pdf"]
+	path = vendor/key2pdf
+	url = https://github.com/iotaish/key2pdf.git

@@ -10,6 +10,10 @@ VERSION=$(grep '"version"' "$SOURCE_DIR/manifest.json" | sed -E 's/.*"version": 
 VERSION_UNDERSCORE=$(echo "$VERSION" | tr '.' '_')
 ZIP_FILE="$DIST_DIR/manaba_extension_v${VERSION_UNDERSCORE}.zip"
 
+if [ -f "$ROOT_DIR/vendor/key2pdf/dist/key2pdf.bundle.js" ]; then
+  sh "$SCRIPT_DIR/sync_key2pdf.sh"
+fi
+
 mkdir -p "$DIST_DIR"
 
 echo "[Packager] Packaging extension v${VERSION} into ${ZIP_FILE}..."
