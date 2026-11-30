@@ -37,10 +37,15 @@
       "css": ["content/content.css"],
       "js": [
         "shared/browser_api.js",
+        "shared/config_loader.js",
         "shared/filename_utils.js",
+        "shared/name_validator.js",
+        "shared/deadline_guard.js",
         "shared/zip_reader.js",
         "shared/key_converter.js",
         "content/ui_manager.js",
+        "content/dom_adapter.js",
+        "content/rename_tx.js",
         "content/file_renamer.js",
         "content/key_downloader.js",
         "content.js"

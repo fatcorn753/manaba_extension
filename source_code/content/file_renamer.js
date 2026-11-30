@@ -1,10 +1,10 @@
-// content/file_renamer.js — manaba 提出ファイル（アップロード前・アップロード済み一覧）のリネーム機能
+// content/file_renamer.js — manaba 提出ファイル（アップロード前・アップロード済み一覧）のリネーム UI と実行制御
 
 (() => {
   const root = globalThis.ManabaExt ?? (globalThis.ManabaExt = {});
 
   /**
-   * <input type="file"> とアップロード済み一覧の横にリネームボタンを配置し、リネーム処理を実行するクラス
+   * pre_rename（ファイル選択時の名前差し替え）と post_rename（トランザクション型リネーム）を提供するクラス
    */
   class ManabaFileRenamer {
     /**
@@ -22,13 +22,22 @@
       this.observer = null;
       this.updatingInputs = new WeakSet();
       this.boundFileInputs = new WeakMap();
+      this.tx = root.RenameTransaction
+        ? new root.RenameTransaction(config, {
+          fetchImpl: this.fetchImpl,
+          confirmFallback: (oldName, newName) => {
+            const tpl = this.config.ui.deadlineGuard.confirmDeleteFallback;
+            const msg = tpl.replace("{oldFilename}", oldName).replace("{newFilename}", newName);
+            return this.ui.confirmAction(this.config.ui.dialogTitle, msg);
+          },
+        })
+        : null;
     }
 
-    async init(settings) {
+    init(settings) {
       this.enabled = Boolean(settings.renameFeatureEnabled);
       if (!this.enabled) return;
 
-      await this.resumePendingRename();
       this.scan();
 
       if (typeof MutationObserver === "function" && this.doc?.body) {
@@ -81,7 +90,13 @@
         }
 
         input.dataset.manabaExtBound = "true";
-        const btn = this.ui.createRenameButton();
+        const isAutoSubmit = ManabaFileRenamer.hasAutoSubmitOnChange(input);
+        const btn = isAutoSubmit
+          ? this.ui.createRenameButton(
+            this.config.ui.preRenamePickButtonLabel,
+            this.config.ui.preRenamePickButtonTitle,
+          )
+          : this.ui.createRenameButton();
         btn.dataset.manabaExtRole = "pre-upload";
         this.boundFileInputs.set(input, btn);
 
@@ -95,7 +110,7 @@
         });
 
         btn.addEventListener("click", () => {
-          this.#handlePreUploadRename(input).catch((err) => {
+          this.#handlePreUploadAction(input, isAutoSubmit).catch((err) => {
             this.ui.showFormattedToast(
               this.config.ui.renameFailedNotice,
               { reason: err instanceof Error ? err.message : String(err) },
@@ -104,6 +119,10 @@
           });
         });
       }
+    }
+
+    static hasAutoSubmitOnChange(input) {
+      return /submit/i.test(input?.getAttribute?.("onchange") || "");
     }
 
     /**
@@ -147,16 +166,72 @@
       const btn = this.boundFileInputs.get(input);
       if (!btn) return;
       const hasFiles = Boolean(input.files && input.files.length > 0);
+      const isAutoSubmit = ManabaFileRenamer.hasAutoSubmitOnChange(input);
+
+      if (isAutoSubmit && !hasFiles) {
+        // manaba 2.98 の即時送信型 input では未選択時も「名前を指定して追加」として常時利用可能にする
+        btn.disabled = false;
+        btn.dataset.state = "ready";
+        btn.textContent = this.config.ui.preRenamePickButtonLabel;
+        btn.title = this.config.ui.preRenamePickButtonTitle;
+        return;
+      }
+
       btn.disabled = !hasFiles;
       btn.dataset.state = hasFiles ? "ready" : "empty";
+      btn.textContent = this.config.ui.renameButtonLabel;
       btn.title = hasFiles
         ? this.config.ui.renameButtonTitle
         : `${this.config.ui.renameButtonTitle}（${this.config.ui.noFileSelectedLabel}）`;
     }
 
-    async #handlePreUploadRename(input) {
-      if (!input.files || input.files.length === 0) return;
+    async #handlePreUploadAction(input, isAutoSubmit) {
+      if (input.files && input.files.length > 0) {
+        await this.#renameExistingInputFiles(input);
+        return;
+      }
+      if (!isAutoSubmit) return;
 
+      const pickedFile = await this.#pickFileWithoutSubmitting(input.accept);
+      if (!pickedFile) return;
+
+      const result = await this.ui.promptRename([pickedFile.name]);
+      if (!result) return;
+
+      const renamedFile = new File([pickedFile], result.newFilename, {
+        type: pickedFile.type,
+        lastModified: pickedFile.lastModified,
+      });
+
+      const dt = new DataTransfer();
+      dt.items.add(renamedFile);
+      input.files = dt.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    #pickFileWithoutSubmitting(accept = "") {
+      return new Promise((resolve) => {
+        const picker = this.doc.createElement("input");
+        picker.type = "file";
+        if (accept) picker.accept = accept;
+
+        let settled = false;
+        const done = (file) => {
+          if (settled) return;
+          settled = true;
+          picker.remove();
+          resolve(file || null);
+        };
+
+        picker.addEventListener("change", () => {
+          done(picker.files?.[0] || null);
+        });
+        picker.addEventListener("cancel", () => done(null));
+        picker.click();
+      });
+    }
+
+    async #renameExistingInputFiles(input) {
       const filenames = Array.from(input.files, (file) => file.name);
       const result = await this.ui.promptRename(filenames);
       if (!result) return;
@@ -239,10 +314,11 @@
           const btn = this.ui.createRenameButton();
           btn.dataset.manabaExtRole = "uploaded";
 
-          deleteControl.insertAdjacentElement("beforebegin", btn);
+          const deleteAnchor = deleteControl.closest?.("span") || deleteControl;
+          deleteAnchor.insertAdjacentElement("beforebegin", btn);
 
           btn.addEventListener("click", () => {
-            this.#handleUploadedFileRename(link, deleteControl, row).catch((err) => {
+            this.#handleUploadedFileRename(link, deleteControl, btn).catch((err) => {
               this.ui.showFormattedToast(
                 this.config.ui.renameFailedNotice,
                 { reason: err instanceof Error ? err.message : String(err) },
@@ -306,12 +382,12 @@
       return null;
     }
 
-    async #handleUploadedFileRename(fileLink, deleteControl, row) {
-      const form = fileLink.closest("form") || this.doc.querySelector("form");
+    async #handleUploadedFileRename(fileLink, deleteControl, button) {
+      const form = fileLink.closest("form") || this.doc.querySelector("form[enctype]");
       const fileInput = form?.querySelector(this.config.manaba.fileInputSelector) ||
         this.doc.querySelector(this.config.manaba.fileInputSelector);
 
-      if (!fileInput) {
+      if (!form || !fileInput) {
         this.ui.showToast(this.config.ui.readOnlyNotice, "warning");
         return;
       }
@@ -323,102 +399,74 @@
       const result = await this.ui.promptRename([oldFilename]);
       if (!result) return;
 
-      // 削除前に現在のファイル内容を安全に取得しておく
-      const response = await this.fetchImpl(fileLink.href, { credentials: "include" });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      const mimeType = response.headers?.get("content-type") || "application/octet-stream";
-
-      const pendingPayload = {
-        pageKey: `${this.loc.pathname}${this.loc.search}`,
-        oldFilename,
-        newFilename: result.newFilename,
-        mimeType,
-        bytesBase64: root.BrowserApi.bytesToBase64(bytes),
-        createdAt: Date.now(),
-      };
-
-      const pendingKey = this.config.storageKeys.pendingRename;
-      await root.BrowserApi.storageSet({ [pendingKey]: pendingPayload });
-
-      this.ui.showToast(this.config.ui.renamePendingUploadNotice, "info");
-
-      // 削除を実行（POST リロードまたは AJAX 更新の両方に対応）
-      deleteControl.click();
-
-      // ページ遷移せず AJAX で行が削除された場合のフォールバック
-      globalThis.setTimeout(() => {
-        if (!this.doc.body.contains(row)) {
-          this.resumePendingRename().catch(() => {});
-        }
-      }, 800);
-    }
-
-    /**
-     * リロードまたは削除完了後に保留中のリネーム済みファイルをフォームへ再添付する
-     */
-    async resumePendingRename() {
-      const pendingKey = this.config.storageKeys.pendingRename;
-      const stored = await root.BrowserApi.storageGet(pendingKey);
-      const pending = stored?.[pendingKey];
-      if (!pending) return;
-
-      const currentPageKey = `${this.loc.pathname}${this.loc.search}`;
-      const isExpired = Date.now() - Number(pending.createdAt || 0) >
-        this.config.pendingRenameTtlMs;
-      if (isExpired) {
-        await root.BrowserApi.storageRemove(pendingKey);
-        return;
-      }
-      if (pending.pageKey !== currentPageKey) {
+      if (result.newFilename === oldFilename) {
+        this.ui.showToast(this.config.ui.deadlineGuard.sameNameNotice, "info");
         return;
       }
 
-      const fileInput = this.doc.querySelector(this.config.manaba.fileInputSelector);
-      if (!fileInput) {
-        return;
-      }
+      button.disabled = true;
+      button.dataset.state = "empty";
+      this.ui.showToast(this.config.ui.renameInProgressNotice, "info");
 
-      await root.BrowserApi.storageRemove(pendingKey);
-
-      const bytes = root.BrowserApi.base64ToBytes(pending.bytesBase64 || "");
-      const renamedFile = new File([bytes], pending.newFilename, {
-        type: pending.mimeType || "application/octet-stream",
-      });
-      const dt = new DataTransfer();
-      dt.items.add(renamedFile);
-
-      const hasAutoSubmitOnChange = /submit/i.test(fileInput.getAttribute?.("onchange") || "");
-
-      this.updatingInputs.add(fileInput);
       try {
-        fileInput.files = dt.files;
-        fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+        const txResult = await this.tx.executePostRename({
+          doc: this.doc,
+          form,
+          fileInput,
+          fileUrl: fileLink.href,
+          oldFilename,
+          newFilename: result.newFilename,
+          deleteControl,
+          baseUrl: this.loc?.href,
+        });
+
+        if (txResult.ok) {
+          this.ui.showFormattedToast(
+            this.config.ui.renameCompletedNotice,
+            { filename: result.newFilename },
+            "info",
+          );
+          return;
+        }
+
+        this.#reportTxFailure(txResult, oldFilename);
       } finally {
-        this.updatingInputs.delete(fileInput);
-      }
-      this.#syncInputButtonState(fileInput);
-
-      if (hasAutoSubmitOnChange) {
-        return;
-      }
-
-      const uploadBtn = this.#findUploadSubmitButton(fileInput.closest("form") || this.doc);
-      if (uploadBtn) {
-        uploadBtn.click();
-      } else {
-        this.ui.showToast(this.config.ui.uploadSubmitRequiredNotice, "info");
+        button.disabled = false;
+        button.dataset.state = "ready";
       }
     }
 
-    #findUploadSubmitButton(scope) {
-      for (const selector of this.config.manaba.uploadSubmitSelectors) {
-        const btn = scope?.querySelector(selector);
-        if (btn) return btn;
+    #reportTxFailure(txResult, oldFilename) {
+      const dg = this.config.ui.deadlineGuard;
+      const seconds = txResult.remainingMs != null
+        ? Math.max(0, Math.floor(txResult.remainingMs / 1000))
+        : 0;
+
+      if (txResult.backedUp) {
+        this.ui.showFormattedToast(dg.backupSavedNotice, { filename: oldFilename }, "error");
+        return;
       }
-      return null;
+
+      switch (txResult.reason) {
+        case "insufficient_margin_for_upload_first":
+          this.ui.showFormattedToast(dg.insufficientMarginUploadFirst, { seconds }, "warning");
+          break;
+        case "insufficient_margin_for_delete_fallback":
+          this.ui.showFormattedToast(dg.insufficientMarginFallback, { seconds }, "warning");
+          break;
+        case "deadline_unknown_fail_closed":
+          this.ui.showToast(dg.deadlineUnknownFallback, "warning");
+          break;
+        case "fallback_cancelled_by_user":
+          break;
+        default:
+          this.ui.showFormattedToast(
+            this.config.ui.renameFailedNotice,
+            { reason: txResult.reason || "unknown" },
+            "error",
+          );
+          break;
+      }
     }
   }
 
