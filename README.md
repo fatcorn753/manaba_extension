@@ -8,10 +8,11 @@
    - レポート等の `<input type="file">` 横に「リネーム」ボタンを表示し、アップロード前にブラウザ上でファイル名を変更できます（Windows / macOS の禁止文字サニタイズ・拡張子補完付き）。
    - アップロード済み／下書き保存済みファイル一覧の横にも「リネーム」ボタンを表示し、元のファイル内容を安全に取得した上で削除・再アップロードによるリネームを行います。
 
-2. **`.key` ファイルの自動 `.pdf` 変換（ダウンロード時）**
-   - manaba から Apple Keynote（`.key`）ファイルをダウンロードする際、常に `.pdf` へ変換して保存できます（ポップアップ設定で ON/OFF 可能）。
-   - **ローカル優先**: 外部依存のない純 JS ZIP パーサ（`DecompressionStream`）で `.key` 内の `QuickLook/Preview.pdf` をブラウザ内で直接抽出・保存します。
-   - **外部 / ローカル変換エンドポイント（任意）**: 内蔵プレビュー PDF を含まない近年の `.key` ファイル（`10. API.key` 等）も忠実に PDF 化したい場合は、同梱の `deno task converter`（[converter/README.md](converter/README.md) 参照：macOS は Keynote/LibreOffice、Windows は LibreOffice で 100% ローカル変換）または Cloudflare Containers 等の変換エンドポイント URL をポップアップ設定で指定できます。
+2. **`.key` ファイルの自動 `.pdf` 変換（ダウンロード時・追加サーバー不要）**
+   - manaba から Apple Keynote（`.key`）ファイルをダウンロードする際、外部サーバーや別ツールを起動することなく拡張機能単体（Windows / macOS・Chrome / Edge / Firefox 対応）で `.pdf` へ変換して保存できます（ポップアップ設定で ON/OFF 可能）。
+   - **Stage 1（内蔵プレビュー抽出）**: 純 JS ZIP パーサ（`DecompressionStream`）で `.key` 内の `QuickLook/Preview.pdf` を直接抽出・保存します。
+   - **Stage 2（拡張機能内 `.iwa` PDF レンダラ）**: 内蔵プレビュー PDF を含まない近年の `.key` ファイル（`10. API.key` 等）も、拡張機能に同梱した純 JS の iWork `.iwa` パーサ＋Canvas PDF ビルダーによりブラウザ内でスライドを描画してマルチページ `.pdf` を生成します。
+   - **外部 / ローカル変換エンドポイント（任意）**: Keynote / LibreOffice による高忠実度変換を併用したい場合のみ、同梱の `deno task converter`（[converter/README.md](converter/README.md) 参照）等のエンドポイント URL をポップアップから任意指定できます（未設定でも変換できます）。
    - 変換できない場合でも「元の `.key` を保存」設定によりファイルを取り逃がさず保存できます。
 
 ## ディレクトリ構成
@@ -24,9 +25,10 @@ source_code/
 ├── content.js            # コンテンツスクリプト統合エントリポイント
 ├── content/              # リネーム UI・<dialog>/<template>・.key ダウンロード検知
 ├── popup/                # 拡張機能ポップアップ設定画面
-├── shared/               # クロスブラウザ API・ファイル名処理・ZIP 解析・.key 変換
+├── shared/               # クロスブラウザ API・ファイル名処理・ZIP 解析・.key/.iwa 変換・PDF 生成
+├── vendor/               # バンドル済み純 JS .iwa パーサ（サードパーティ通知含む）
 └── icons/                # 拡張機能アイコン (16 / 48 / 128)
-converter/                # ローカル / Docker・Cloudflare 用 .key -> .pdf 変換サーバー
+converter/                # 任意利用のローカル / Docker・Cloudflare 変換サーバー
 tests/                    # Deno ユニットテスト
 scripts/                  # パッケージングスクリプト
 ```

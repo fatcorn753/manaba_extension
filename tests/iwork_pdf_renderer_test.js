@@ -1,0 +1,247 @@
+import assert from "node:assert/strict";
+import "../source_code/shared/zip_reader.js";
+import "../source_code/shared/pdf_builder.js";
+import "../source_code/shared/iwork_pdf_renderer.js";
+import { buildTestZip } from "./helpers/zip_builder.js";
+
+const { PdfBuilder, IworkPdfRenderer } = globalThis.ManabaExt;
+
+function createMockCanvasClass() {
+  const ops = [];
+  class MockCanvas {
+    constructor(width, height) {
+      this.width = width;
+      this.height = height;
+      this.ops = ops;
+    }
+
+    getContext() {
+      return {
+        fillStyle: "#000000",
+        strokeStyle: "#000000",
+        lineWidth: 1,
+        font: "16px sans-serif",
+        textAlign: "left",
+        textBaseline: "top",
+        globalAlpha: 1,
+        save() {},
+        restore() {},
+        scale() {},
+        beginPath() {},
+        closePath() {},
+        moveTo() {},
+        lineTo() {},
+        rect() {},
+        clip() {},
+        roundRect() {},
+        ellipse() {},
+        arc() {},
+        stroke() {},
+        fill() {},
+        fillRect() {},
+        strokeRect() {},
+        drawImage(...args) {
+          ops.push({ type: "drawImage", argsLength: args.length });
+        },
+        fillText(text, x, y) {
+          ops.push({ type: "fillText", text, x, y });
+        },
+        measureText(text) {
+          return { width: String(text).length * 10 };
+        },
+      };
+    }
+
+    convertToBlob() {
+      const fakeJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9]);
+      return Promise.resolve(new Blob([fakeJpeg], { type: "image/jpeg" }));
+    }
+  }
+  return { MockCanvas, ops };
+}
+
+Deno.test("PdfBuilder.buildFromJpegPages: マルチページ PDF 1.4 バイナリを生成できる", () => {
+  assert.throws(() => PdfBuilder.buildFromJpegPages([]));
+
+  const jpeg1 = new Uint8Array([0xff, 0xd8, 0x01, 0xff, 0xd9]);
+  const jpeg2 = new Uint8Array([0xff, 0xd8, 0x02, 0xff, 0xd9]);
+  const pdf = PdfBuilder.buildFromJpegPages([
+    { jpegBytes: jpeg1, pixelWidth: 1440, pixelHeight: 810, pageWidthPt: 960, pageHeightPt: 540 },
+    { jpegBytes: jpeg2, pixelWidth: 1440, pixelHeight: 810, pageWidthPt: 960, pageHeightPt: 540 },
+  ]);
+
+  const text = new TextDecoder("latin1").decode(pdf);
+  assert.equal(text.startsWith("%PDF-1.4\n"), true);
+  assert.equal(text.includes("/Type /Pages /Kids [3 0 R 6 0 R] /Count 2"), true);
+  assert.equal(text.includes("/Filter /DCTDecode"), true);
+  assert.equal(text.includes("xref\n0 9\n"), true);
+  assert.equal(text.endsWith("%%EOF\n"), true);
+});
+
+Deno.test("IworkPdfRenderer.wrapTextLines: 日本語文字列と改行を指定幅で折り返せる", () => {
+  const mockCtx = {
+    measureText(str) {
+      return { width: str.length * 10 };
+    },
+  };
+
+  const lines = IworkPdfRenderer.wrapTextLines(mockCtx, "あいうえお\n123 456", 30);
+  assert.deepEqual(lines, ["あいう", "えお", "123", "456"]);
+});
+
+Deno.test("IworkPdfRenderer.renderKeyToPdf: .iwa シーンを描画してマルチページ PDF を返す", async () => {
+  const originalParser = globalThis.ManabaExtIworkParser;
+  const originalOffscreenCanvas = globalThis.OffscreenCanvas;
+  const originalCreateImageBitmap = globalThis.createImageBitmap;
+  const { MockCanvas, ops } = createMockCanvasClass();
+
+  const pdfPayload = new TextEncoder().encode("%PDF-1.3\nfake-embedded-object");
+  const pngFallback = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const keyBytes = await buildTestZip([
+    { name: "Data/pasted-image-15357.pdf", data: pdfPayload, deflate: false },
+    { name: "Data/pasted-image-small-15358.png", data: pngFallback, deflate: false },
+  ]);
+
+  let bitmapCalledWithPng = false;
+  globalThis.OffscreenCanvas = MockCanvas;
+  globalThis.createImageBitmap = async (blob) => {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    if (bytes[0] === 0x89 && bytes[1] === 0x50) {
+      bitmapCalledWithPng = true;
+    }
+    return {
+      width: 100,
+      height: 50,
+      close() {},
+    };
+  };
+  globalThis.ManabaExtIworkParser = {
+    parseIworkDocument() {
+      return Promise.resolve({
+        kind: "key",
+        scenes: [
+          {
+            id: "slide-1",
+            width: 1920,
+            height: 1080,
+            objects: [
+              { kind: "shape", shape: "rect", x: 10, y: 10, width: 100, height: 50, fill: "#eee" },
+              {
+                kind: "image",
+                x: 20,
+                y: 20,
+                width: 200,
+                height: 100,
+                mimeType: "application/pdf",
+                bytes: pdfPayload,
+              },
+              {
+                kind: "chart",
+                x: 300,
+                y: 300,
+                width: 400,
+                height: 200,
+                series: [{ name: "A", values: [10, 20] }],
+                categories: ["X", "Y"],
+              },
+            ],
+            tables: [
+              {
+                x: 50,
+                y: 500,
+                width: 400,
+                height: 100,
+                columnWidths: [200, 200],
+                rowHeights: [50, 50],
+                cells: [[{ text: "H1", header: true }, { text: "H2", header: true }], [
+                  { text: "C1" },
+                  { text: "C2" },
+                ]],
+              },
+            ],
+            blocks: [
+              {
+                x: 100,
+                y: 100,
+                width: 800,
+                height: 120,
+                fontSize: 40,
+                paragraphs: [{ runs: [{ text: "タイトル\uFFFCテスト" }] }],
+              },
+            ],
+          },
+          {
+            id: "slide-2",
+            width: 1920,
+            height: 1080,
+            objects: [],
+            tables: [],
+            blocks: [
+              {
+                x: 100,
+                y: 100,
+                width: 800,
+                height: 120,
+                fontSize: 32,
+                paragraphs: [{ bullet: true, runs: [{ text: "2枚目" }] }],
+              },
+            ],
+          },
+        ],
+      });
+    },
+  };
+
+  try {
+    const result = await IworkPdfRenderer.renderKeyToPdf(keyBytes);
+    assert.equal(result.ok, true);
+    assert.equal(result.pageCount, 2);
+    assert.equal(bitmapCalledWithPng, true);
+    const pdfText = new TextDecoder("latin1").decode(result.pdfBytes);
+    assert.equal(pdfText.includes("/Count 2"), true);
+    assert.equal(
+      ops.some((op) => op.type === "fillText" && op.text === "タイトルテスト"),
+      true,
+    );
+    assert.equal(
+      ops.some((op) => op.type === "fillText" && op.text === "• 2枚目"),
+      true,
+    );
+  } finally {
+    globalThis.ManabaExtIworkParser = originalParser;
+    globalThis.OffscreenCanvas = originalOffscreenCanvas;
+    globalThis.createImageBitmap = originalCreateImageBitmap;
+  }
+});
+
+Deno.test("IworkPdfRenderer.renderKeyToPdf: パーサ失敗時と Canvas 非対応時は明確なエラー理由を返す", async () => {
+  const originalParser = globalThis.ManabaExtIworkParser;
+  const originalOffscreenCanvas = globalThis.OffscreenCanvas;
+
+  try {
+    globalThis.ManabaExtIworkParser = {
+      parseIworkDocument() {
+        return Promise.reject(new Error("corrupt iwa"));
+      },
+    };
+    const failedParse = await IworkPdfRenderer.renderKeyToPdf(new Uint8Array([1, 2, 3]));
+    assert.equal(failedParse.ok, false);
+    assert.equal(failedParse.reason, "iwork_parse_failed:corrupt iwa");
+
+    globalThis.OffscreenCanvas = undefined;
+    globalThis.ManabaExtIworkParser = {
+      parseIworkDocument() {
+        return Promise.resolve({
+          kind: "key",
+          scenes: [{ id: "1", width: 800, height: 600, blocks: [] }],
+        });
+      },
+    };
+    const noCanvas = await IworkPdfRenderer.renderKeyToPdf(new Uint8Array([1, 2, 3]));
+    assert.equal(noCanvas.ok, false);
+    assert.equal(noCanvas.reason, "canvas_unavailable");
+  } finally {
+    globalThis.ManabaExtIworkParser = originalParser;
+    globalThis.OffscreenCanvas = originalOffscreenCanvas;
+  }
+});
