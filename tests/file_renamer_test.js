@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import "../source_code/shared/browser_api.js";
 import "../source_code/shared/filename_utils.js";
+import "../source_code/content/dom_adapter.js";
 import "../source_code/content/file_renamer.js";
 
 const { ManabaFileRenamer } = globalThis.ManabaExt;
@@ -186,4 +187,71 @@ Deno.test("ManabaFileRenamer.applyButtonVisual: 値が同一の場合は textCon
   });
   assert.equal(textWrites, 1);
   assert.equal(mockBtn.textContent, "リネーム");
+});
+
+Deno.test("ManabaFileRenamer: 提出済み画面（提出取消ボタン有り）にもリネームボタンを注入する", async () => {
+  const configText = await Deno.readTextFile(
+    new URL("../source_code/config.json", import.meta.url),
+  );
+  const config = JSON.parse(configText);
+
+  const cancelBtn = {
+    tagName: "INPUT",
+    name: "action_ReportStudent_submitcancel",
+    value: "提出取消(再提出する)",
+    getAttribute: (
+      n,
+    ) => (n === "name" ? "action_ReportStudent_submitcancel" : "提出取消(再提出する)"),
+  };
+  const submittedForm = {
+    querySelector: (sel) => (sel.includes("提出取消") ? cancelBtn : null),
+  };
+
+  let insertedPosition = "";
+  let insertedNode = null;
+  const previewControl = {
+    insertAdjacentElement: (pos, node) => {
+      insertedPosition = pos;
+      insertedNode = node;
+    },
+  };
+  const row = {
+    closest: (sel) => (sel === "form" ? submittedForm : null),
+    querySelectorAll: () => [],
+    querySelector: (sel) => (sel.includes("preview") ? previewControl : null),
+  };
+  const link = {
+    textContent: "26G1012.pdf",
+    href: "https://cit.manaba.jp/ct/course_1_report_2_100/26G1012.pdf",
+    dataset: {},
+    getAttribute: (n) => (n === "href" ? "course_1_report_2_100/26G1012.pdf" : null),
+    closest: (sel) => {
+      if (sel === "form") return submittedForm;
+      if (sel.includes("tr")) return row;
+      return null;
+    },
+  };
+  const container = {
+    querySelectorAll: (sel) => (sel === "a[href]" ? [link] : []),
+  };
+  const doc = {
+    querySelectorAll: (sel) => (sel.includes(".report-form") ? [container] : []),
+  };
+  const createdBtn = {
+    dataset: {},
+    addEventListener: () => {},
+  };
+  const uiManager = {
+    createRenameButton: () => createdBtn,
+    showToast: () => {},
+    showFormattedToast: () => {},
+  };
+
+  const renamer = new ManabaFileRenamer(config, uiManager, { documentRef: doc });
+  renamer.scan();
+
+  assert.equal(link.dataset.manabaExtBound, "true");
+  assert.equal(insertedPosition, "afterend");
+  assert.equal(insertedNode, createdBtn);
+  assert.equal(createdBtn.dataset.manabaExtRole, "submitted");
 });
