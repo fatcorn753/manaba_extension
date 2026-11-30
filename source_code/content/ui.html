@@ -7,6 +7,10 @@
   ></button>
 </template>
 
+<template class="manaba-ext-warning-item-tpl">
+  <li></li>
+</template>
+
 <template class="manaba-ext-dialog-tpl">
   <dialog class="manaba-ext-dialog" data-manaba-ext-dialog="rename">
     <form method="dialog" class="manaba-ext-dialog-form">
@@ -29,8 +33,30 @@
             data-manaba-ext-field="filename-input"
           >
         </label>
+        <ul
+          class="manaba-ext-dialog-warnings"
+          data-manaba-ext-field="warnings"
+          data-state="hidden"
+        ></ul>
         <output class="manaba-ext-dialog-error" data-manaba-ext-field="error"
           data-state="hidden"></output>
+      </section>
+      <menu class="manaba-ext-dialog-actions">
+        <button type="button" value="cancel" data-manaba-ext-action="cancel"></button>
+        <button type="submit" value="confirm" data-manaba-ext-action="confirm"></button>
+      </menu>
+    </form>
+  </dialog>
+</template>
+
+<template class="manaba-ext-confirm-dialog-tpl">
+  <dialog class="manaba-ext-dialog" data-manaba-ext-dialog="confirm">
+    <form method="dialog" class="manaba-ext-dialog-form">
+      <header class="manaba-ext-dialog-header">
+        <h2 data-manaba-ext-field="title"></h2>
+      </header>
+      <section class="manaba-ext-dialog-body">
+        <p class="manaba-ext-confirm-message" data-manaba-ext-field="message"></p>
       </section>
       <menu class="manaba-ext-dialog-actions">
         <button type="button" value="cancel" data-manaba-ext-action="cancel"></button>

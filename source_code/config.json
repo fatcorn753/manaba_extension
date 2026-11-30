@@ -5,6 +5,10 @@
     "keepOriginalKeyOnFail": true,
     "converterEndpointUrl": ""
   },
+  "deadlineGuard": {
+    "uploadFirstMarginMs": 30000,
+    "deleteFallbackMarginMs": 90000
+  },
   "pendingRenameTtlMs": 120000,
   "storageKeys": {
     "settings": "manabaExtSettings",
@@ -13,7 +17,10 @@
   "manaba": {
     "hostPattern": "\\.manaba\\.jp$",
     "fileInputSelector": "input[type=\"file\"]",
+    "deadlineHeaderKeywords": ["受付終了日時", "締切", "Due"],
+    "reportTableSelectors": ["table.stdlist-report", "table.stdlist"],
     "uploadSubmitSelectors": [
+      "input[type=\"submit\"][name*=\"submitdone\" i]",
       "input[type=\"submit\"][name*=\"upload\" i]",
       "input[type=\"submit\"][value*=\"アップロード\"]",
       "button[name*=\"upload\" i]",
@@ -41,6 +48,8 @@
   "ui": {
     "renameButtonLabel": "リネーム",
     "renameButtonTitle": "ファイル名を変更",
+    "preRenamePickButtonLabel": "名前を指定して追加",
+    "preRenamePickButtonTitle": "ファイルを選択してリネームしてから追加",
     "dialogTitle": "ファイル名を変更",
     "dialogDescription": "提出するファイル名を入力してください（拡張子の変更も可能です）。",
     "dialogInputLabel": "新しいファイル名",
@@ -48,12 +57,28 @@
     "dialogCancelLabel": "キャンセル",
     "dialogEmptyError": "ファイル名を入力してください。",
     "dialogInvalidCharsNotice": "使用できない記号は自動的に \"_\" に置換されました。",
+    "validation": {
+      "emptyError": "ファイル名を入力してください。",
+      "forbiddenCharsWarning": "OS で使用できない記号は自動的に \"_\" に置換されます。",
+      "extensionChangedWarning": "拡張子が {oldExt} から {newExt} に変更されます。",
+      "whitespaceWarning": "ファイル名に空白が含まれています（課題指定の命名規則にご注意ください）。",
+      "fullwidthWarning": "全角英数字・全角スペースが含まれています（文字化け・判定ミスの恐れがあります）。"
+    },
+    "deadlineGuard": {
+      "insufficientMarginUploadFirst": "締切直前（残り {seconds} 秒）のため安全ガードにより自動リネームを中止しました。通常の提出操作を行ってください。",
+      "insufficientMarginFallback": "締切直前（残り {seconds} 秒）のため削除先行フォールバックは禁止されました（旧ファイルは保持されています）。",
+      "deadlineUnknownFallback": "受付終了日時を取得できないため安全ガードが機能せず、削除先行フォールバックを中止しました。",
+      "confirmDeleteFallback": "ファイル数上限等で新規ファイルの先出しアップロードが受理されませんでした。\n旧ファイル（{oldFilename}）を削除してから新ファイル名（{newFilename}）で再アップロードしますか？\n（万一失敗した場合は元ファイルを自動ダウンロード退避します）",
+      "backupSavedNotice": "再アップロードが中断されたため、元のファイルをローカルへ緊急退避保存しました: {filename}",
+      "sameNameNotice": "変更前と同じファイル名です。"
+    },
     "noFileSelectedLabel": "未選択",
     "multiFilePickerLabel": "対象ファイル",
-    "readOnlyNotice": "提出済み（編集不可）の状態です。「再提出」または編集画面を開いてからリネームしてください。",
+    "readOnlyNotice": "提出済み（編集不可）の状態です。「提出取消(再提出する)」で編集状態にしてからリネームしてください。",
     "deleteNotFoundNotice": "アップロード済みファイルの削除ボタンを自動検出できなかったため、リネーム処理を中断しました。",
     "uploadSubmitRequiredNotice": "ファイルを差し替えました。確認してアップロード／提出ボタンを押してください。",
     "renamePendingUploadNotice": "旧ファイルを削除しました。新しいファイル名で再アップロードを実行しています…",
+    "renameInProgressNotice": "安全トランザクションでリネーム中（新ファイル名で先出しアップロード中）…",
     "renameCompletedNotice": "ファイル名を変更しました: {filename}",
     "renameFailedNotice": "ファイル名の変更に失敗しました: {reason}",
     "keyConvertingNotice": "{filename} を PDF に変換しています…",

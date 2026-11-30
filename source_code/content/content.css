@@ -123,6 +123,31 @@
   display: none;
 }
 
+.manaba-ext-dialog-warnings {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 10px 8px 24px;
+  border-left: 3px solid var(--manaba-ext-warning);
+  border-radius: 4px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.manaba-ext-dialog-warnings[data-state="hidden"] {
+  display: none;
+}
+
+.manaba-ext-confirm-message {
+  margin: 0;
+  white-space: pre-line;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--manaba-ext-text);
+}
+
 .manaba-ext-dialog-actions {
   display: flex;
   justify-content: flex-end;

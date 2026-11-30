@@ -4,7 +4,7 @@
   const root = globalThis.ManabaExt ?? (globalThis.ManabaExt = {});
 
   /**
-   * テンプレートの読み込み、リネームダイアログ表示、トースト通知を担う UI マネージャ
+   * テンプレートの読み込み、バリデーション付きリネームダイアログ、確認ダイアログ、トースト通知を担う UI マネージャ
    */
   class UiManager {
     /**
@@ -41,12 +41,14 @@
 
     /**
      * リネームボタン要素を生成する
+     * @param {string} [label]
+     * @param {string} [title]
      * @returns {HTMLButtonElement}
      */
-    createRenameButton() {
+    createRenameButton(label, title) {
       const btn = this.#cloneTemplate("template.manaba-ext-rename-button-tpl");
-      btn.textContent = this.config.ui.renameButtonLabel;
-      btn.title = this.config.ui.renameButtonTitle;
+      btn.textContent = label || this.config.ui.renameButtonLabel;
+      btn.title = title || this.config.ui.renameButtonTitle;
       return btn;
     }
 
@@ -85,7 +87,7 @@
     /**
      * メッセージテンプレート内のプレースホルダを置換してトースト表示する
      * @param {string} templateText
-     * @param {Record<string, string>} vars
+     * @param {Record<string, string | number>} vars
      * @param {"info" | "warning" | "error"} [tone="info"]
      */
     showFormattedToast(templateText, vars = {}, tone = "info") {
@@ -97,7 +99,7 @@
     }
 
     /**
-     * リネームダイアログを開き、確定された新しいファイル名を返す
+     * リネームダイアログを開き、リアルタイムバリデーションと確定されたファイル名を返す
      * @param {string[]} filenames
      * @returns {Promise<{ index: number, newFilename: string, sanitizedChanged: boolean } | null>}
      */
@@ -115,6 +117,7 @@
       const pickerEl = dialog.querySelector('[data-manaba-ext-field="file-picker"]');
       const inputLabelEl = dialog.querySelector('[data-manaba-ext-field="input-label"]');
       const inputEl = dialog.querySelector('[data-manaba-ext-field="filename-input"]');
+      const warningsEl = dialog.querySelector('[data-manaba-ext-field="warnings"]');
       const errorEl = dialog.querySelector('[data-manaba-ext-field="error"]');
       const cancelBtn = dialog.querySelector('[data-manaba-ext-action="cancel"]');
       const confirmBtn = dialog.querySelector('[data-manaba-ext-action="confirm"]');
@@ -126,6 +129,32 @@
       cancelBtn.textContent = this.config.ui.dialogCancelLabel;
       confirmBtn.textContent = this.config.ui.dialogConfirmLabel;
 
+      const renderWarnings = (originalName) => {
+        if (!warningsEl || !root.NameValidator) return null;
+        const validation = root.NameValidator.validate(
+          inputEl.value,
+          originalName,
+          this.config.ui.validation || {},
+        );
+        warningsEl.replaceChildren();
+        if (validation.warnings.length > 0) {
+          for (const msg of validation.warnings) {
+            const li = this.#cloneTemplate("template.manaba-ext-warning-item-tpl");
+            li.textContent = msg;
+            warningsEl.appendChild(li);
+          }
+          warningsEl.dataset.state = "visible";
+        } else {
+          warningsEl.dataset.state = "hidden";
+        }
+        return validation;
+      };
+
+      const getCurrentOriginalName = () => {
+        const idx = filenames.length > 1 ? Number(pickerEl.value) || 0 : 0;
+        return filenames[idx];
+      };
+
       const selectInitialStem = (name) => {
         inputEl.value = name;
         const { stem } = root.FilenameUtils.splitExtension(name);
@@ -133,6 +162,7 @@
         if (typeof inputEl.setSelectionRange === "function") {
           inputEl.setSelectionRange(0, stem.length || name.length);
         }
+        renderWarnings(name);
       };
 
       if (filenames.length > 1) {
@@ -144,12 +174,16 @@
           pickerEl.appendChild(opt);
         });
         pickerEl.addEventListener("change", () => {
-          const idx = Number(pickerEl.value) || 0;
-          selectInitialStem(filenames[idx]);
+          selectInitialStem(getCurrentOriginalName());
         });
       } else {
         pickerRow.dataset.state = "hidden";
       }
+
+      inputEl.addEventListener("input", () => {
+        errorEl.dataset.state = "hidden";
+        renderWarnings(getCurrentOriginalName());
+      });
 
       this.doc.body.appendChild(dialog);
 
@@ -181,14 +215,24 @@
           event.preventDefault();
           const selectedIndex = filenames.length > 1 ? Number(pickerEl.value) || 0 : 0;
           const originalName = filenames[selectedIndex];
-          const { ext } = root.FilenameUtils.splitExtension(originalName);
-          const { filename: sanitized, changed } = root.FilenameUtils.sanitizeFilename(
-            inputEl.value,
-            ext,
-          );
+          const validation = root.NameValidator
+            ? root.NameValidator.validate(
+              inputEl.value,
+              originalName,
+              this.config.ui.validation || {},
+            )
+            : {
+              valid: Boolean(inputEl.value.trim()),
+              sanitized: root.FilenameUtils.sanitizeFilename(
+                inputEl.value,
+                root.FilenameUtils.splitExtension(originalName).ext,
+              ).filename,
+              errors: [this.config.ui.dialogEmptyError],
+              changed: false,
+            };
 
-          if (!sanitized) {
-            errorEl.textContent = this.config.ui.dialogEmptyError;
+          if (!validation.valid || !validation.sanitized) {
+            errorEl.textContent = validation.errors[0] || this.config.ui.dialogEmptyError;
             errorEl.dataset.state = "visible";
             inputEl.focus();
             return;
@@ -199,8 +243,8 @@
           }
           cleanup({
             index: selectedIndex,
-            newFilename: sanitized,
-            sanitizedChanged: changed,
+            newFilename: validation.sanitized,
+            sanitizedChanged: validation.changed,
           });
         });
 
@@ -210,6 +254,60 @@
           dialog.setAttribute("open", "true");
         }
         selectInitialStem(filenames[0]);
+      });
+    }
+
+    /**
+     * <dialog> による確認モーダルを表示する
+     * @param {string} title
+     * @param {string} message
+     * @param {string} [confirmLabel]
+     * @returns {Promise<boolean>}
+     */
+    confirmAction(title, message, confirmLabel) {
+      const dialog = this.#cloneTemplate("template.manaba-ext-confirm-dialog-tpl");
+      const form = dialog.querySelector("form");
+      const titleEl = dialog.querySelector('[data-manaba-ext-field="title"]');
+      const messageEl = dialog.querySelector('[data-manaba-ext-field="message"]');
+      const cancelBtn = dialog.querySelector('[data-manaba-ext-action="cancel"]');
+      const confirmBtn = dialog.querySelector('[data-manaba-ext-action="confirm"]');
+
+      titleEl.textContent = title;
+      messageEl.textContent = message;
+      cancelBtn.textContent = this.config.ui.dialogCancelLabel;
+      confirmBtn.textContent = confirmLabel || this.config.ui.dialogConfirmLabel;
+
+      this.doc.body.appendChild(dialog);
+
+      return new Promise((resolve) => {
+        let resolved = false;
+        const finish = (value) => {
+          if (resolved) return;
+          resolved = true;
+          dialog.remove();
+          resolve(value);
+        };
+
+        cancelBtn.addEventListener("click", () => {
+          if (typeof dialog.close === "function") dialog.close("cancel");
+          finish(false);
+        });
+        dialog.addEventListener("cancel", (event) => {
+          event.preventDefault();
+          if (typeof dialog.close === "function") dialog.close("cancel");
+          finish(false);
+        });
+        form.addEventListener("submit", (event) => {
+          event.preventDefault();
+          if (typeof dialog.close === "function") dialog.close("confirm");
+          finish(true);
+        });
+
+        if (typeof dialog.showModal === "function") {
+          dialog.showModal();
+        } else {
+          dialog.setAttribute("open", "true");
+        }
       });
     }
   }
