@@ -17,8 +17,8 @@ deno task package  # sh scripts/package.sh を実行
 | --- | --- | --- |
 | **Firefox Add-ons (AMO)** | `dist/manaba_extension_firefox_vX_Y_Z.zip` | `"background.scripts"` + `browser_specific_settings.gecko` 構成 |
 | **Firefox 審査用ソースコード** | `dist/manaba_extension_source_vX_Y_Z.zip` | AMO の「ソースコード提出」欄へ添付（`key2pdf.bundle.js` の再現用） |
-| **Chrome Web Store** | `dist/manaba_extension_chromium_vX_Y_Z.zip` | `"background.service_worker": "background_sw.js"` 構成（`gecko` 削除済み） |
-| **Microsoft Edge Add-ons** | `dist/manaba_extension_chromium_vX_Y_Z.zip` | Chrome 版と同一パッケージを使用可能 |
+| **Chrome Web Store** | `dist/vX_Y_Z.zip` | `"background.service_worker": "background_sw.js"` 構成（`gecko` 削除済み・GitHub Release 添付） |
+| **Microsoft Edge Add-ons** | `dist/vX_Y_Z.zip` | Chrome 版と同一パッケージを使用可能（GitHub Release 添付） |
 | **Firefox 個人配布（unlisted 署名済み）** | `dist/vX_Y_Z.xpi` | `deno task sign:xpi` で生成、`--upload` で GitHub Release へ添付（7節参照） |
 
 > [!NOTE]
@@ -119,7 +119,7 @@ Enhance usability on manaba (*.manaba.jp) by enabling safe file renaming for ass
 
 ## 5. Microsoft Edge Add-ons 審査用入力内容
 
-1. **アップロードファイル**: `dist/manaba_extension_chromium_vX_Y_Z.zip`
+1. **アップロードファイル**: `dist/vX_Y_Z.zip`
 2. **ストアロゴ (300×300 PNG)**: `assets/store/icon300.png`
 3. **テストメモ（Notes for certification）**:
    ```text

@@ -44,8 +44,8 @@ scripts/                  # パッケージングスクリプト
 deno task package
 ```
 
-- **Chrome / Edge**: `chrome://extensions`（または `edge://extensions`）でデベロッパーモードを有効にし、「パッケージ化されていない拡張機能を読み込む」から `dist/chromium/` を選択します（ストア公開用 ZIP は `dist/manaba_extension_chromium_v*.zip`）。
-- **Firefox**: `about:debugging#/runtime/this-firefox` で「一時的なアドオンを読み込む」から `source_code/manifest.json` を選択します（AMO 公開用 ZIP は `dist/manaba_extension_firefox_v*.zip`、審査用ソースは `dist/manaba_extension_source_v*.zip`）。
+- **Chrome / Edge**: `chrome://extensions`（または `edge://extensions`）でデベロッパーモードを有効にし、「パッケージ化されていない拡張機能を読み込む」から `dist/chromium/` を選択します（配布・ストア公開用 ZIP は `dist/v*.zip`）。
+- **Firefox**: `about:debugging#/runtime/this-firefox` で「一時的なアドオンを読み込む」から `source_code/manifest.json` を選択します（個人配布は署名済み `v*.xpi`、AMO 申請用は `deno task package` で `dist/manaba_extension_firefox_v*.zip` / `dist/manaba_extension_source_v*.zip` を生成）。
 
 ## Firefox 未収載（unlisted）.xpi の個人署名と自動更新
 
