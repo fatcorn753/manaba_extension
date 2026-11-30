@@ -245,3 +245,94 @@ Deno.test("IworkPdfRenderer.renderKeyToPdf: パーサ失敗時と Canvas 非対�
     globalThis.OffscreenCanvas = originalOffscreenCanvas;
   }
 });
+
+Deno.test("IworkPdfRenderer.renderKeyToPdf: 負サイズの roundRect と OffscreenCanvas 失敗時の HTMLCanvas フォールバックに対応する", async () => {
+  const originalParser = globalThis.ManabaExtIworkParser;
+  const originalOffscreenCanvas = globalThis.OffscreenCanvas;
+  const originalDocument = globalThis.document;
+
+  const sampleJpegBase64 = btoa(
+    String.fromCharCode(0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9),
+  );
+
+  // OffscreenCanvas 側が convertToBlob で失敗する環境（コンテンツスクリプト制約等）を模擬
+  globalThis.OffscreenCanvas = class BrokenOffscreenCanvas {
+    getContext() {
+      return {
+        save() {},
+        restore() {},
+        scale() {},
+        fillRect() {},
+      };
+    }
+    convertToBlob() {
+      return Promise.reject(new Error("OffscreenCanvas disabled"));
+    }
+  };
+
+  let htmlCanvasUsed = false;
+  globalThis.document = {
+    createElement: (tag) => {
+      if (tag !== "canvas") return {};
+      htmlCanvasUsed = true;
+      return {
+        width: 0,
+        height: 0,
+        getContext: () => ({
+          save() {},
+          restore() {},
+          scale() {},
+          translate() {},
+          rotate() {},
+          beginPath() {},
+          roundRect(_x, _y, _w, _h, r) {
+            if (r < 0) throw new RangeError("Negative radius");
+          },
+          rect() {},
+          fill() {},
+          stroke() {},
+          fillRect() {},
+          strokeRect() {},
+          measureText: (t) => ({ width: String(t).length * 10 }),
+          fillText() {},
+        }),
+        toDataURL: () => `data:image/jpeg;base64,${sampleJpegBase64}`,
+      };
+    },
+  };
+
+  globalThis.ManabaExtIworkParser = {
+    parseIworkDocument() {
+      return Promise.resolve({
+        kind: "key",
+        scenes: [
+          {
+            id: "s1",
+            width: 1280,
+            height: 720,
+            objects: [
+              { kind: "shape", x: 10, y: 10, width: -120, height: -40, angle: 0.25 },
+            ],
+            tables: [],
+            blocks: [],
+          },
+        ],
+      });
+    },
+  };
+
+  try {
+    const res = await IworkPdfRenderer.renderKeyToPdf(new Uint8Array([1, 2, 3]));
+    assert.equal(res.ok, true);
+    assert.equal(res.pageCount, 1);
+    assert.equal(htmlCanvasUsed, true);
+  } finally {
+    globalThis.ManabaExtIworkParser = originalParser;
+    globalThis.OffscreenCanvas = originalOffscreenCanvas;
+    if (originalDocument === undefined) {
+      delete globalThis.document;
+    } else {
+      globalThis.document = originalDocument;
+    }
+  }
+});
