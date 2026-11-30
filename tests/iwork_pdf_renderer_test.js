@@ -29,9 +29,21 @@ function createMockCanvasClass() {
         scale() {},
         beginPath() {},
         closePath() {},
-        moveTo() {},
-        lineTo() {},
-        rect() {},
+        moveTo(x, y) {
+          ops.push({ type: "moveTo", x, y });
+        },
+        lineTo(x, y) {
+          ops.push({ type: "lineTo", x, y });
+        },
+        translate(x, y) {
+          ops.push({ type: "translate", x, y });
+        },
+        rotate(rad) {
+          ops.push({ type: "rotate", rad });
+        },
+        rect(x, y, w, h) {
+          ops.push({ type: "rect", x, y, w, h });
+        },
         clip() {},
         roundRect() {},
         ellipse() {},
@@ -44,7 +56,7 @@ function createMockCanvasClass() {
           ops.push({ type: "drawImage", argsLength: args.length });
         },
         fillText(text, x, y) {
-          ops.push({ type: "fillText", text, x, y });
+          ops.push({ type: "fillText", text, x, y, fillStyle: this.fillStyle, font: this.font });
         },
         measureText(text) {
           return { width: String(text).length * 10 };
@@ -334,5 +346,115 @@ Deno.test("IworkPdfRenderer.renderKeyToPdf: 負サイズの roundRect と Offscr
     } else {
       globalThis.document = originalDocument;
     }
+  }
+});
+
+Deno.test("IworkPdfRenderer.renderKeyToPdf: lineHeight正規化・自動サイズfallback配置・度数法回転・重複shape文字抑止を行う", async () => {
+  const originalParser = globalThis.ManabaExtIworkParser;
+  const originalOffscreenCanvas = globalThis.OffscreenCanvas;
+  const { MockCanvas, ops } = createMockCanvasClass();
+
+  globalThis.OffscreenCanvas = MockCanvas;
+  globalThis.ManabaExtIworkParser = {
+    parseIworkDocument() {
+      return Promise.resolve({
+        kind: "key",
+        scenes: [
+          {
+            id: "slide-layout",
+            width: 1920,
+            height: 1080,
+            objects: [
+              { kind: "shape", x: 100, y: 200, width: 400, height: 0, angle: 180, text: "" },
+              {
+                id: "42",
+                kind: "shape",
+                x: 136,
+                y: 240,
+                width: 220,
+                height: 96,
+                angle: 0,
+                text: "一覧",
+              },
+            ],
+            tables: [],
+            blocks: [
+              {
+                id: "text-title",
+                x: 960,
+                y: 540,
+                width: 1920,
+                height: 48,
+                fontSize: 120,
+                lineHeight: 0.7,
+                align: "center",
+                verticalAlign: "middle",
+                color: "rgba(0, 0, 0, 1)",
+                text: "API",
+              },
+              {
+                id: "text-body",
+                x: 80,
+                y: 150,
+                width: 1920,
+                height: 48,
+                fontSize: 40,
+                lineHeight: 0.3,
+                align: "left",
+                verticalAlign: "top",
+                color: "rgba(170, 170, 170, 1)",
+                text: "1行目\n2行目\n3行目",
+              },
+              {
+                id: "text-42",
+                x: 136,
+                y: 240,
+                width: 220,
+                height: 96,
+                fontSize: 36,
+                align: "center",
+                verticalAlign: "middle",
+                text: "一覧",
+              },
+            ],
+          },
+        ],
+      });
+    },
+  };
+
+  try {
+    const res = await IworkPdfRenderer.renderKeyToPdf(new Uint8Array([1, 2, 3]));
+    assert.equal(res.ok, true);
+
+    // 1. 中央寄せ + 自動幅 fallback は block.x (=960) をアンカーにする
+    const apiOp = ops.find((o) => o.type === "fillText" && o.text === "API");
+    assert.ok(apiOp);
+    assert.equal(apiOp.x, 960);
+    assert.equal(apiOp.y < 540, true);
+
+    // 2. lineHeight 0.3 は 1.25 (=50px) に正規化され、height=48 でクリップされない
+    const line1 = ops.find((o) => o.type === "fillText" && o.text === "1行目");
+    const line2 = ops.find((o) => o.type === "fillText" && o.text === "2行目");
+    const line3 = ops.find((o) => o.type === "fillText" && o.text === "3行目");
+    assert.ok(line1 && line2 && line3);
+    assert.equal(line2.y - line1.y, 50);
+    assert.equal(line3.y - line2.y, 50);
+    assert.equal(line1.fillStyle, "rgba(77, 77, 77, 1)");
+    assert.equal(ops.some((o) => o.type === "rect" && o.h === 48), false);
+
+    // 3. angle=180° はラジアン (-Math.PI) 変換され、1D 水平線は moveTo/lineTo で描画される
+    const rotateOp = ops.find((o) => o.type === "rotate");
+    assert.ok(rotateOp);
+    assert.equal(Math.abs(rotateOp.rad - -Math.PI) < 1e-6, true);
+    assert.equal(ops.some((o) => o.type === "moveTo" && o.x === 100 && o.y === 200), true);
+    assert.equal(ops.some((o) => o.type === "lineTo" && o.x === 500 && o.y === 200), true);
+
+    // 4. shape と block で同じ text ("一覧") を持つ場合は1度しか描画しない
+    const duplicateTexts = ops.filter((o) => o.type === "fillText" && o.text === "一覧");
+    assert.equal(duplicateTexts.length, 1);
+  } finally {
+    globalThis.ManabaExtIworkParser = originalParser;
+    globalThis.OffscreenCanvas = originalOffscreenCanvas;
   }
 });
