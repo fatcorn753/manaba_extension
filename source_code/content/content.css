@@ -75,6 +75,20 @@
   opacity: 0.72;
 }
 
+/* .dropzone はブロック要素のため、直後の追加ボタンは左端・幅 (117px) を + ファイル追加 に揃える */
+.dropzone + .manaba-ext-rename-btn[data-manaba-ext-role="pre-upload"] {
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 117px;
+  margin: 0 0 5px 0;
+  padding: 2px 4px;
+  top: 0;
+}
+
+.dropzone + .manaba-ext-rename-btn[data-manaba-ext-role="pre-upload"]:active:not(:disabled) {
+  top: 1px;
+}
+
 .manaba-ext-preview-btn {
   border-color: #b5c0d2;
   border-bottom-color: #8f9fba;
