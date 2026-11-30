@@ -38,13 +38,24 @@ scripts/                  # パッケージングスクリプト
 
 ## インストール（開発者モード）
 
-- **Chrome / Edge**: `chrome://extensions`（または `edge://extensions`）でデベロッパーモードを有効にし、「パッケージ化されていない拡張機能を読み込む」から `source_code/` を選択します。
-- **Firefox**: `about:debugging#/runtime/this-firefox` で「一時的なアドオンを読み込む」から `source_code/manifest.json` を選択します。
+まずビルド用 ZIP と展開済みパッケージを生成します：
+
+```sh
+deno task package
+```
+
+- **Chrome / Edge**: `chrome://extensions`（または `edge://extensions`）でデベロッパーモードを有効にし、「パッケージ化されていない拡張機能を読み込む」から `dist/chromium/` を選択します（ストア公開用 ZIP は `dist/manaba_extension_chromium_v*.zip`）。
+- **Firefox**: `about:debugging#/runtime/this-firefox` で「一時的なアドオンを読み込む」から `source_code/manifest.json` を選択します（AMO 公開用 ZIP は `dist/manaba_extension_firefox_v*.zip`、審査用ソースは `dist/manaba_extension_source_v*.zip`）。
+
+## ストア公開・プライバシーポリシー
+
+- [プライバシーポリシー (PRIVACY.md)](PRIVACY.md)
+- [Firefox / Chrome / Edge ストア公開手順・審査テンプレート (docs/STORE_SUBMISSION.md)](docs/STORE_SUBMISSION.md)
 
 ## 開発・検証コマンド
 
 ```sh
-deno task check    # フォーマットチェック + lint + テスト一括実行
+deno task check    # フォーマットチェック + lint + 型チェック + テスト一括実行
 deno task test     # ユニットテスト実行
-deno task package  # dist/ へ配布用 ZIP を生成
+deno task package  # dist/ へ Firefox / Chrome・Edge / AMOソース用 ZIP を生成
 ```
