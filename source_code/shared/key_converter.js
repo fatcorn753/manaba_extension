@@ -55,7 +55,14 @@
      * @returns {Promise<{ ok: boolean, pdfBytes?: Uint8Array, source?: string, pageCount?: number, reason?: string }>}
      */
     async convert(keyBytes, options = {}) {
-      if (!(keyBytes instanceof Uint8Array) || keyBytes.length === 0) {
+      if (!(keyBytes instanceof Uint8Array)) {
+        if (ArrayBuffer.isView(keyBytes) && keyBytes.byteLength > 0) {
+          keyBytes = new Uint8Array(keyBytes.buffer, keyBytes.byteOffset, keyBytes.byteLength);
+        } else {
+          return { ok: false, reason: "empty_input" };
+        }
+      }
+      if (keyBytes.length === 0) {
         return { ok: false, reason: "empty_input" };
       }
 

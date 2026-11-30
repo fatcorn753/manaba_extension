@@ -300,11 +300,11 @@
     }
 
     async #performFetchAndConvert(url, sourceFilename) {
-      const response = await this.fetchImpl(url, { credentials: "include" });
-      if (!response.ok) {
-        return { ok: false, reason: `HTTP ${response.status}` };
+      const fetched = await this.#fetchKeyBytes(url);
+      if (!fetched.ok) {
+        return { ok: false, reason: fetched.reason };
       }
-      const keyBytes = new Uint8Array(await response.arrayBuffer());
+      const keyBytes = fetched.bytes;
 
       // Stage 1: ローカル ZIP 抽出 or 内蔵 .iwa レンダラを優先実行（外部送信なし）
       let result = await this.converter.convert(keyBytes, {
@@ -342,6 +342,66 @@
       }
 
       return { ok: false, reason: result.reason };
+    }
+
+    async #fetchKeyBytes(url) {
+      let fetchFailReason = "";
+      try {
+        const response = await this.fetchImpl(url, { credentials: "include" });
+        if (response?.ok) {
+          if (typeof response.bytes === "function") {
+            const direct = await response.bytes().catch(() => null);
+            if (direct?.length > 0) {
+              return { ok: true, bytes: Uint8Array.from(direct) };
+            }
+          }
+          const ab = await response.arrayBuffer().catch(() => null);
+          if (ab) {
+            const view = new Uint8Array(ab);
+            if (view.length > 0) {
+              return { ok: true, bytes: view };
+            }
+            if (typeof globalThis.structuredClone === "function") {
+              try {
+                const cloned = globalThis.structuredClone(ab);
+                const clonedView = new Uint8Array(cloned);
+                if (clonedView.length > 0) {
+                  return { ok: true, bytes: clonedView };
+                }
+              } catch {
+                // fall through to background fetch
+              }
+            }
+            fetchFailReason = `content_empty(byteLength=${ab.byteLength ?? "?"})`;
+          } else {
+            fetchFailReason = "content_null_arraybuffer";
+          }
+        } else {
+          fetchFailReason = `content_http_${response?.status ?? "unknown"}`;
+        }
+      } catch (err) {
+        fetchFailReason = `content_fetch_err:${err instanceof Error ? err.message : String(err)}`;
+      }
+
+      // Firefox Content Script 等で取得空振り・Xray 越境が生じた場合は background 側 fetch へフォールバック
+      const bgRes = await root.BrowserApi.sendMessage({
+        type: "FETCH_KEY_BYTES",
+        url,
+      }).catch((err) => ({
+        ok: false,
+        reason: `bg_msg_err:${err instanceof Error ? err.message : String(err)}`,
+      }));
+      if (bgRes?.ok && bgRes.bytesBase64) {
+        const bytes = root.BrowserApi.base64ToBytes(bgRes.bytesBase64);
+        if (bytes.length > 0) {
+          return { ok: true, bytes };
+        }
+      }
+
+      return {
+        ok: false,
+        reason: `${fetchFailReason || "empty_fetch"}|${bgRes?.reason || "bg_unavailable"}`,
+      };
     }
 
     /**
