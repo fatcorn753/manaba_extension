@@ -554,8 +554,12 @@ Deno.test("RenameTransaction.executeSubmittedRename: 再提出確定失敗時は
 Deno.test("manifest.json: 宣言された全スクリプト・リソースファイルが実在する", async () => {
   const manifestUrl = new URL("../source_code/manifest.json", import.meta.url);
   const manifest = JSON.parse(await Deno.readTextFile(manifestUrl));
+  const bgFiles = [
+    ...(manifest.background?.scripts || []),
+    ...(manifest.background?.service_worker ? [manifest.background.service_worker] : []),
+  ];
   const files = [
-    manifest.background.service_worker,
+    ...bgFiles,
     manifest.action.default_popup,
     ...Object.values(manifest.icons),
     ...manifest.content_scripts.flatMap((cs) => [...(cs.css || []), ...(cs.js || [])]),
