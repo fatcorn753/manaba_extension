@@ -23,6 +23,15 @@ Deno.test("ManabaKeyDownloader.detectKeyFilename: リンクテキスト・downlo
   };
   assert.equal(ManabaKeyDownloader.detectKeyFilename(byUrl), "slides.key");
 
+  // 実機 cit.manaba.jp のコースコンテンツ形式（日付サフィックス付きテキスト + ?view=full）
+  const manabaCourseLink = {
+    href:
+      "https://cit.manaba.jp/ct/page_1930297c1673937_1074877316_1343291276/10.%20API.key?view=full",
+    textContent: "10. API.key - 2026-11-27 10:43:13",
+    getAttribute: () => null,
+  };
+  assert.equal(ManabaKeyDownloader.detectKeyFilename(manabaCourseLink), "10. API.key");
+
   const nonKey = {
     href: "https://cit.manaba.jp/files/handout.pdf",
     textContent: "handout.pdf",
