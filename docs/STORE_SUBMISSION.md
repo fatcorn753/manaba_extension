@@ -106,9 +106,8 @@ Enhance usability on manaba (*.manaba.jp) by enabling safe file renaming for ass
      - Standard POSIX shell + zip
 
      Steps to reproduce `source_code/vendor/key2pdf.bundle.js` and the extension zip:
-     1. deno run --allow-read --allow-write vendor/key2pdf/scripts/build.ts
-     2. sh scripts/sync_key2pdf.sh
-     3. sh scripts/package.sh
+     1. sh scripts/sync_key2pdf.sh
+     2. sh scripts/package.sh
 
      Note on `vendor/key2pdf/vendor/iwork_parser_base.js`: this is derived from Apple iWork viewer protobuf/snappy decoder (MIT License, see `source_code/vendor/LICENSE.iwork-viewer` and `source_code/vendor/THIRD_PARTY_NOTICES.md`).
      Testing note: live testing requires a Japanese university manaba (*.manaba.jp) student account, though unit tests can be run offline via `deno task check`.
