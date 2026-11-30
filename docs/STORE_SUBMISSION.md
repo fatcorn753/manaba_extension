@@ -19,6 +19,7 @@ deno task package  # sh scripts/package.sh を実行
 | **Firefox 審査用ソースコード** | `dist/manaba_extension_source_vX_Y_Z.zip` | AMO の「ソースコード提出」欄へ添付（`key2pdf.bundle.js` の再現用） |
 | **Chrome Web Store** | `dist/manaba_extension_chromium_vX_Y_Z.zip` | `"background.service_worker": "background_sw.js"` 構成（`gecko` 削除済み） |
 | **Microsoft Edge Add-ons** | `dist/manaba_extension_chromium_vX_Y_Z.zip` | Chrome 版と同一パッケージを使用可能 |
+| **Firefox 個人配布（unlisted 署名済み）** | `dist/vX_Y_Z.xpi` | `deno task sign:xpi` で生成、`--upload` で GitHub Release へ添付（7節参照） |
 
 > [!NOTE]
 > ローカルの Chrome / Edge で動作確認する場合は、`chrome://extensions`（または `edge://extensions`）のデベロッパーモードから「パッケージ化されていない拡張機能を読み込む」で `dist/chromium/` を指定できます。Firefox は `about:debugging` から `source_code/manifest.json` をそのまま読み込めます。
@@ -136,3 +137,24 @@ Enhance usability on manaba (*.manaba.jp) by enabling safe file renaming for ass
     1. レポート提出画面（「+ ファイル追加」「名前を指定して追加」とリネームダイアログ）
     2. 資料ページ（「PDF表示」ボタンと変換された `.key` スライドプレビュー）
     3. ポップアップ設定画面
+
+---
+
+## 7. Firefox 未収載（unlisted）.xpi の個人署名と self-hosted 自動更新
+
+AMO のストア listing とは別に、unlisted 署名済み `.xpi` を GitHub Releases で個人配布する運用をサポートしています。
+
+1. プロジェクト直下の `.env`（`.gitignore` 済みのためコミット禁止）に AMO API キーを設定します。キーは <https://addons.mozilla.org/developers/addon/api/key/> で発行します。
+   ```sh
+   AMO_JWT_ISSUER=user:xxxx:xxx
+   AMO_JWT_SECRET=xxxxxxxxxxxxxxxx
+   ```
+1. 署名済み `.xpi` の生成とアップロードは以下で実行します。
+   ```sh
+   deno task sign:xpi                # dist/vX_Y_Z.xpi を生成（Chromium専用の background_sw.js は除外）
+   sh scripts/sign_xpi.sh --upload   # GitHub Release vX.Y.Z へ .xpi をアップロード（--clobber）
+   ```
+1. 自動更新の仕組み:
+   - `source_code/manifest.json` の `browser_specific_settings.gecko.update_url` がリポジトリ直下の [updates.json](../updates.json) を指します。
+   - `updates.json` の `addons["manaba-extension@chibatech.ac.jp"].updates` に、各バージョンの `releases/download/vX.Y.Z/vX_Y_Z.xpi` URL を記載します。
+   - バージョンを上げる際は `source_code/manifest.json` の `version` と `updates.json` のエントリを同期してください（`tests/store_manifest_and_background_test.js` で整合性を検証しています）。

@@ -47,6 +47,19 @@ deno task package
 - **Chrome / Edge**: `chrome://extensions`（または `edge://extensions`）でデベロッパーモードを有効にし、「パッケージ化されていない拡張機能を読み込む」から `dist/chromium/` を選択します（ストア公開用 ZIP は `dist/manaba_extension_chromium_v*.zip`）。
 - **Firefox**: `about:debugging#/runtime/this-firefox` で「一時的なアドオンを読み込む」から `source_code/manifest.json` を選択します（AMO 公開用 ZIP は `dist/manaba_extension_firefox_v*.zip`、審査用ソースは `dist/manaba_extension_source_v*.zip`）。
 
+## Firefox 未収載（unlisted）.xpi の個人署名と自動更新
+
+ストア非公開（unlisted）の署名済み `.xpi` を GitHub Releases で個人配布する場合は、Mozilla AMO の API キーをプロジェクト直下の `.env` に設定した上で署名します（`.env` は `.gitignore` 済みのためコミットされません）:
+
+```sh
+# .env に AMO_JWT_ISSUER / AMO_JWT_SECRET を記載しておく
+deno task sign:xpi                # dist/vX_Y_Z.xpi を生成
+sh scripts/sign_xpi.sh --upload   # GitHub Release vX.Y.Z へ .xpi をアップロード
+```
+
+- 署名対象は `source_code/` ですが、Chromium 専用の `background_sw.js` は `--ignore-files` で除外されます。
+- `source_code/manifest.json` の `browser_specific_settings.gecko.update_url` がリポジトリ直下の [updates.json](updates.json) を指しており、Firefox はそこに記載された `.xpi` リリース URL から自動更新を取得します（バージョンを上げる際は `updates.json` にも新しいエントリを追加してください）。
+
 ## ストア公開・プライバシーポリシー
 
 - [プライバシーポリシー (PRIVACY.md)](PRIVACY.md)
@@ -55,7 +68,8 @@ deno task package
 ## 開発・検証コマンド
 
 ```sh
-deno task check    # フォーマットチェック + lint + 型チェック + テスト一括実行
-deno task test     # ユニットテスト実行
-deno task package  # dist/ へ Firefox / Chrome・Edge / AMOソース用 ZIP を生成
+deno task check     # フォーマットチェック + lint + 型チェック + テスト一括実行
+deno task test      # ユニットテスト実行
+deno task package   # dist/ へ Firefox / Chrome・Edge / AMOソース用 ZIP を生成
+deno task sign:xpi  # Firefox unlisted 署名済み .xpi を生成（.env に AMO API キーが必要）
 ```
