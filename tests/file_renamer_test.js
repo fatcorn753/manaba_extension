@@ -153,3 +153,37 @@ Deno.test("ManabaFileRenamer.findDeleteControlInRow: input[type=image]やimg付�
   const found = ManabaFileRenamer.findDeleteControlInRow(mockRow, ["削除", "delete", "remove"]);
   assert.equal(found, imageDeleteBtn);
 });
+
+Deno.test("ManabaFileRenamer.applyButtonVisual: 値が同一の場合は textContent 等を再代入せず DOM 変更を抑止する", () => {
+  let textWrites = 0;
+  let _text = "名前を指定して追加";
+  const mockBtn = {
+    disabled: false,
+    dataset: { state: "ready" },
+    title: "ファイルを選択してリネームしてから追加",
+    get textContent() {
+      return _text;
+    },
+    set textContent(v) {
+      textWrites++;
+      _text = v;
+    },
+  };
+
+  ManabaFileRenamer.applyButtonVisual(mockBtn, {
+    disabled: false,
+    state: "ready",
+    label: "名前を指定して追加",
+    title: "ファイルを選択してリネームしてから追加",
+  });
+  assert.equal(textWrites, 0);
+
+  ManabaFileRenamer.applyButtonVisual(mockBtn, {
+    disabled: false,
+    state: "ready",
+    label: "リネーム",
+    title: "ファイル名を変更",
+  });
+  assert.equal(textWrites, 1);
+  assert.equal(mockBtn.textContent, "リネーム");
+});
