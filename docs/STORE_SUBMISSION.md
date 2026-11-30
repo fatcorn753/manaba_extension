@@ -143,10 +143,14 @@ Enhance usability on manaba (*.manaba.jp) by enabling safe file renaming for ass
 
 AMO のストア listing とは別に、unlisted 署名済み `.xpi` を GitHub Releases で個人配布する運用をサポートしています。
 
-1. プロジェクト直下の `.env`（`.gitignore` 済みのためコミット禁止）に AMO API キーを設定します。キーは <https://addons.mozilla.org/developers/addon/api/key/> で発行します。
+1. GitHub Actions（[.github/workflows/release.yml](../.github/workflows/release.yml)）で自動実行する場合は、リポジトリの GitHub Secrets に `AMO_JWT_ISSUER` / `AMO_JWT_SECRET` を登録しておきます（ローカルで手動署名・アップロードする場合のみプロジェクト直下の `.env` に記載します。いずれもコミット禁止）。キーは <https://addons.mozilla.org/developers/addon/api/key/> で発行します。
    ```sh
    AMO_JWT_ISSUER=user:xxxx:xxx
    AMO_JWT_SECRET=xxxxxxxxxxxxxxxx
+   ```
+   ```sh
+   # ローカルの .env から GitHub Secrets へ一括登録する例
+   gh secret set -f .env
    ```
 1. 署名済み `.xpi` の生成とアップロードは以下で実行します。
    ```sh
