@@ -174,10 +174,13 @@ Deno.test("RenameTransaction: 新ファイル先出しアップロード -> 存�
     assert.equal(calls[1].method, "POST");
     assert.equal(calls[1].body.get("action_ReportStudent_submitdone"), "1");
     assert.equal(calls[1].body.get("RptSubmitFile").name, "renamed.pdf");
-    // Step 4: POST delete old with fresh TOKEN_2
+    // Step 4: POST delete old with fresh TOKEN_2 (.x/.y のみ・空 file フィールド付き)
     assert.equal(calls[2].method, "POST");
     assert.equal(calls[2].body.get("SessionValue1"), "TOKEN_2");
     assert.equal(calls[2].body.get("action_ReportStudent_datadelete_rptdata100.x"), "1");
+    assert.equal(calls[2].body.get("action_ReportStudent_datadelete_rptdata100.y"), "1");
+    assert.equal(calls[2].body.get("action_ReportStudent_datadelete_rptdata100"), null);
+    assert.equal(calls[2].body.get("RptSubmitFile").name, "");
   } finally {
     DomAdapter.parseHtml = origParseHtml;
     DomAdapter.extractUploadedFiles = origExtractUploaded;
@@ -275,6 +278,68 @@ Deno.test("RenameTransaction: 削除先行フォールバック後の再アッ�
     assert.equal(res.backedUp, true);
     assert.equal(backedUpName, "main.pdf");
     assert.equal(backedUpSize, 3);
+  } finally {
+    DomAdapter.parseHtml = origParseHtml;
+    DomAdapter.extractUploadedFiles = origExtractUploaded;
+  }
+});
+
+Deno.test("RenameTransaction: 削除レスポンスHTMLに旧ファイル削除キーが残っていれば失敗として通知する", async () => {
+  const { doc, form, fileInput, deleteControl } = createMockReportDom({
+    files: ["main.pdf"],
+  });
+
+  const origParseHtml = DomAdapter.parseHtml;
+  const origExtractUploaded = DomAdapter.extractUploadedFiles;
+
+  DomAdapter.parseHtml = (html) => ({
+    _html: html,
+    querySelector: () => null,
+  });
+  DomAdapter.extractUploadedFiles = () => [
+    { filename: "main.pdf", href: "old" },
+    { filename: "renamed.pdf", href: "new" },
+  ];
+
+  let callCount = 0;
+  let reloaded = false;
+
+  try {
+    const tx = new RenameTransaction(config, {
+      reloadPage: () => {
+        reloaded = true;
+      },
+      fetchImpl: () => {
+        callCount++;
+        if (callCount === 1) {
+          return Promise.resolve(new Response(new Uint8Array([1, 2, 3]), { status: 200 }));
+        }
+        if (callCount === 2) {
+          return Promise.resolve(new Response("<html>uploaded</html>", { status: 200 }));
+        }
+        // 削除リクエスト後も HTML に削除ボタン名が残存しているケース
+        return Promise.resolve(
+          new Response(
+            '<html><input type="image" name="action_ReportStudent_datadelete_rptdata100"></html>',
+            { status: 200 },
+          ),
+        );
+      },
+    });
+
+    const res = await tx.executePostRename({
+      doc,
+      form,
+      fileInput,
+      fileUrl: "https://cit.manaba.jp/ct/course_1_report_2_100/main.pdf",
+      oldFilename: "main.pdf",
+      newFilename: "renamed.pdf",
+      deleteControl,
+    });
+
+    assert.equal(res.ok, false);
+    assert.equal(res.reason, "delete_old_failed_after_upload");
+    assert.equal(reloaded, false);
   } finally {
     DomAdapter.parseHtml = origParseHtml;
     DomAdapter.extractUploadedFiles = origExtractUploaded;
