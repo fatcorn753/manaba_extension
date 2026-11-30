@@ -1,0 +1,504 @@
+// shared/iwork_pdf_renderer.js — 純 JS で .key (.iwa) を Canvas 描画しマルチページ PDF を生成するレンダラ
+
+(() => {
+  const root = globalThis.ManabaExt ?? (globalThis.ManabaExt = {});
+
+  const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d];
+  const MAX_RENDER_WIDTH = 1440;
+  const JPEG_QUALITY = 0.9;
+  const FONT_STACK =
+    '"Hiragino Sans", "Yu Gothic", "Meiryo", "Noto Sans JP", system-ui, sans-serif';
+
+  /**
+   * Apple Keynote (.key) 内の .iwa スライド構造をブラウザ内で直接レンダリングし PDF 化するクラス
+   */
+  class IworkPdfRenderer {
+    /**
+     * .key バイト列を解析・描画し、マルチページ PDF バイト列を返す
+     * @param {Uint8Array} keyBytes
+     * @param {{ maxRenderWidth?: number, jpegQuality?: number }} [options]
+     * @returns {Promise<{ ok: boolean, pdfBytes?: Uint8Array, pageCount?: number, reason?: string }>}
+     */
+    static async renderKeyToPdf(keyBytes, options = {}) {
+      const parser = globalThis.ManabaExtIworkParser;
+      const PdfBuilder = root.PdfBuilder;
+      if (!parser?.parseIworkDocument) {
+        return { ok: false, reason: "iwork_parser_unavailable" };
+      }
+      if (!PdfBuilder) {
+        return { ok: false, reason: "pdf_builder_unavailable" };
+      }
+
+      const buffer = keyBytes.buffer.slice(
+        keyBytes.byteOffset,
+        keyBytes.byteOffset + keyBytes.byteLength,
+      );
+
+      let doc;
+      try {
+        doc = await parser.parseIworkDocument(buffer, "key");
+      } catch (err) {
+        return {
+          ok: false,
+          reason: `iwork_parse_failed:${err instanceof Error ? err.message : String(err)}`,
+        };
+      }
+
+      const scenes = doc?.scenes || [];
+      if (scenes.length === 0) {
+        return { ok: false, reason: "no_slides_decoded" };
+      }
+
+      const zipReader = IworkPdfRenderer.#tryCreateZipReader(keyBytes);
+      const maxRenderWidth = options.maxRenderWidth || MAX_RENDER_WIDTH;
+      const jpegQuality = options.jpegQuality || JPEG_QUALITY;
+      const pages = [];
+
+      for (const scene of scenes) {
+        const sceneW = Math.max(320, Number(scene.width) || 1280);
+        const sceneH = Math.max(240, Number(scene.height) || 720);
+        const scale = Math.min(1, maxRenderWidth / sceneW);
+        const pixelWidth = Math.max(1, Math.round(sceneW * scale));
+        const pixelHeight = Math.max(1, Math.round(sceneH * scale));
+
+        const { canvas, ctx } = IworkPdfRenderer.#createCanvas(pixelWidth, pixelHeight);
+        if (!canvas || !ctx) {
+          return { ok: false, reason: "canvas_unavailable" };
+        }
+
+        ctx.save();
+        ctx.scale(scale, scale);
+        await IworkPdfRenderer.#drawScene(ctx, scene, sceneW, sceneH, zipReader);
+        ctx.restore();
+
+        const jpegBytes = await IworkPdfRenderer.#encodeCanvasJpeg(canvas, jpegQuality);
+        pages.push({
+          jpegBytes,
+          pixelWidth,
+          pixelHeight,
+          pageWidthPt: sceneW * 0.5,
+          pageHeightPt: sceneH * 0.5,
+        });
+      }
+
+      const pdfBytes = PdfBuilder.buildFromJpegPages(pages);
+      return {
+        ok: true,
+        pdfBytes,
+        pageCount: pages.length,
+      };
+    }
+
+    static #tryCreateZipReader(keyBytes) {
+      try {
+        return root.ZipReader ? new root.ZipReader(keyBytes) : null;
+      } catch {
+        return null;
+      }
+    }
+
+    static #createCanvas(width, height) {
+      if (typeof OffscreenCanvas === "function") {
+        const canvas = new OffscreenCanvas(width, height);
+        return { canvas, ctx: canvas.getContext("2d") };
+      }
+      if (typeof document !== "undefined") {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        return { canvas, ctx: canvas.getContext("2d") };
+      }
+      return { canvas: null, ctx: null };
+    }
+
+    static async #encodeCanvasJpeg(canvas, quality) {
+      if (typeof canvas.convertToBlob === "function") {
+        const blob = await canvas.convertToBlob({ type: "image/jpeg", quality });
+        return new Uint8Array(await blob.arrayBuffer());
+      }
+      if (typeof canvas.toBlob === "function") {
+        const blob = await new Promise((resolve, reject) => {
+          canvas.toBlob(
+            (b) => (b ? resolve(b) : reject(new Error("canvas.toBlob returned null"))),
+            "image/jpeg",
+            quality,
+          );
+        });
+        return new Uint8Array(await blob.arrayBuffer());
+      }
+      throw new Error("Canvas JPEG encoding is not supported");
+    }
+
+    static async #drawScene(ctx, scene, sceneW, sceneH, zipReader) {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, sceneW, sceneH);
+
+      // 図形・画像・グラフ (zIndex 昇順)
+      const visualObjects = [...(scene.objects || [])]
+        .filter((o) => o.kind !== "table")
+        .sort((a, b) => (a.zIndex ?? 1) - (b.zIndex ?? 1));
+
+      for (const obj of visualObjects) {
+        if (obj.kind === "image") {
+          await IworkPdfRenderer.#drawImageObject(ctx, obj, zipReader);
+        } else if (obj.kind === "chart") {
+          IworkPdfRenderer.#drawChart(ctx, obj);
+        } else {
+          IworkPdfRenderer.#drawShape(ctx, obj);
+        }
+      }
+
+      // 表
+      for (const table of scene.tables || []) {
+        IworkPdfRenderer.#drawTable(ctx, table);
+      }
+
+      // テキストブロック
+      const blocks = [...(scene.blocks || [])].sort(
+        (a, b) => (a.zIndex ?? 2) - (b.zIndex ?? 2),
+      );
+      for (const block of blocks) {
+        IworkPdfRenderer.#drawTextBlock(ctx, block);
+      }
+    }
+
+    static #isPdfMagic(bytes) {
+      if (!(bytes instanceof Uint8Array) || bytes.length < PDF_MAGIC.length) {
+        return false;
+      }
+      return PDF_MAGIC.every((b, idx) => bytes[idx] === b);
+    }
+
+    static async #resolveRenderableImageBytes(obj, zipReader) {
+      if (!(obj?.bytes instanceof Uint8Array) || obj.bytes.length === 0) {
+        return null;
+      }
+      if (!IworkPdfRenderer.#isPdfMagic(obj.bytes)) {
+        return { bytes: obj.bytes, mimeType: obj.mimeType || "image/png" };
+      }
+
+      // Keynote が貼り付け PDF 画像用に同梱する小サムネイル PNG (pasted-image-small-*.png) を探索
+      if (zipReader) {
+        const entries = zipReader.listEntries();
+        const pdfEntry = entries.find(
+          (e) => /\.pdf$/i.test(e.name) && e.uncompressedSize === obj.bytes.length,
+        );
+        if (pdfEntry) {
+          const match = pdfEntry.name.match(/pasted-image-(\d+)\.pdf$/i);
+          if (match?.[1]) {
+            const idNum = Number(match[1]);
+            const candidates = [
+              `Data/pasted-image-small-${idNum + 1}.png`,
+              `Data/pasted-image-small-${idNum}.png`,
+            ];
+            for (const cand of candidates) {
+              const pngBytes = await zipReader.readEntry(cand);
+              if (pngBytes?.length) {
+                return { bytes: pngBytes, mimeType: "image/png" };
+              }
+            }
+          }
+        }
+      }
+
+      return null;
+    }
+
+    static async #drawImageObject(ctx, obj, zipReader) {
+      const resolved = await IworkPdfRenderer.#resolveRenderableImageBytes(obj, zipReader);
+      if (!resolved) {
+        // 描画不可（PDF単独等）の場合は枠のみ控えめに描画
+        ctx.save();
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(obj.x, obj.y, obj.width, obj.height);
+        ctx.restore();
+        return;
+      }
+
+      try {
+        const blob = new Blob([resolved.bytes], { type: resolved.mimeType });
+        const bitmap = await IworkPdfRenderer.#decodeImageBitmap(blob);
+        ctx.save();
+        if (obj.angle) {
+          const cx = obj.x + obj.width / 2;
+          const cy = obj.y + obj.height / 2;
+          ctx.translate(cx, cy);
+          ctx.rotate(obj.angle);
+          ctx.drawImage(bitmap, -obj.width / 2, -obj.height / 2, obj.width, obj.height);
+        } else {
+          ctx.drawImage(bitmap, obj.x, obj.y, obj.width, obj.height);
+        }
+        ctx.restore();
+        bitmap.close?.();
+      } catch {
+        // 画像デコード失敗時はスキップ
+      }
+    }
+
+    static async #decodeImageBitmap(blob) {
+      if (typeof createImageBitmap === "function") {
+        return await createImageBitmap(blob);
+      }
+      if (typeof document !== "undefined") {
+        const url = URL.createObjectURL(blob);
+        try {
+          const img = new Image();
+          await new Promise((resolve, reject) => {
+            img.onload = resolve;
+            img.onerror = reject;
+            img.src = url;
+          });
+          return img;
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      }
+      throw new Error("Image decoding unavailable");
+    }
+
+    static #drawShape(ctx, obj) {
+      ctx.save();
+      if (obj.angle) {
+        ctx.translate(obj.x + obj.width / 2, obj.y + obj.height / 2);
+        ctx.rotate(obj.angle);
+        ctx.translate(-(obj.x + obj.width / 2), -(obj.y + obj.height / 2));
+      }
+      ctx.fillStyle = "rgba(241, 245, 249, 0.7)";
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 1.5;
+      const r = Math.min(12, obj.width / 4, obj.height / 4);
+      ctx.beginPath();
+      if (typeof ctx.roundRect === "function") {
+        ctx.roundRect(obj.x, obj.y, obj.width, obj.height, r);
+      } else {
+        ctx.rect(obj.x, obj.y, obj.width, obj.height);
+      }
+      ctx.fill();
+      ctx.stroke();
+
+      if (obj.text) {
+        ctx.fillStyle = "#1e293b";
+        ctx.font = `18px ${FONT_STACK}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(
+          IworkPdfRenderer.#sanitizeText(obj.text),
+          obj.x + obj.width / 2,
+          obj.y + obj.height / 2,
+          Math.max(10, obj.width - 12),
+        );
+      }
+      ctx.restore();
+    }
+
+    static #drawChart(ctx, obj) {
+      const chart = obj.chart;
+      if (!chart?.series?.length || !chart.categories?.length) return;
+
+      ctx.save();
+      const values = chart.series.flatMap((s) => s.values).filter(Number.isFinite);
+      const maxVal = Math.max(25, Math.ceil(Math.max(...values, 0) / 25) * 25);
+      const colors = ["#0b9fe8", "#58d52f", "#f5a623", "#9b59b6", "#ef4444", "#14b8a6"];
+
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(obj.x, obj.y + obj.height);
+      ctx.lineTo(obj.x + obj.width, obj.y + obj.height);
+      ctx.stroke();
+
+      const groupW = obj.width / chart.categories.length;
+      const usableW = groupW * 0.8;
+      const barW = usableW / chart.series.length;
+
+      if (chart.type === "bar") {
+        chart.categories.forEach((_cat, cIdx) => {
+          chart.series.forEach((series, sIdx) => {
+            const val = Number(series.values[cIdx] || 0);
+            const h = Math.max(0, Math.min(obj.height, (val / maxVal) * obj.height));
+            ctx.fillStyle = colors[sIdx % colors.length];
+            ctx.fillRect(
+              obj.x + cIdx * groupW + (groupW - usableW) / 2 + sIdx * barW,
+              obj.y + obj.height - h,
+              Math.max(2, barW - 2),
+              h,
+            );
+          });
+        });
+      } else {
+        chart.series.forEach((series, sIdx) => {
+          ctx.strokeStyle = colors[sIdx % colors.length];
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          series.values.forEach((val, idx) => {
+            const px = obj.x + idx * groupW + groupW / 2;
+            const py = obj.y + obj.height -
+              Math.max(0, Math.min(obj.height, (Number(val || 0) / maxVal) * obj.height));
+            if (idx === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+        });
+      }
+      ctx.restore();
+    }
+
+    static #drawTable(ctx, table) {
+      const rows = table.rows || [];
+      if (rows.length === 0) return;
+
+      ctx.save();
+      const colCount = Math.max(...rows.map((r) => r.length), 1);
+      const totalW = table.width || 640;
+      const colWidths = table.columnWidths?.length === colCount
+        ? table.columnWidths
+        : Array(colCount).fill(totalW / colCount);
+      const defaultRowH = table.height ? table.height / rows.length : 36;
+      const rowHeights = table.rowHeights?.length === rows.length
+        ? table.rowHeights
+        : Array(rows.length).fill(defaultRowH);
+
+      const fontSize = table.fontSize || 16;
+      ctx.font = `${fontSize}px ${FONT_STACK}`;
+      ctx.textBaseline = "middle";
+
+      let curY = table.y;
+      for (let r = 0; r < rows.length; r++) {
+        const rh = rowHeights[r] || defaultRowH;
+        let curX = table.x;
+        for (let c = 0; c < colCount; c++) {
+          const cw = colWidths[c] || totalW / colCount;
+          const isHeader = r < (table.headerRows || 0) || c < (table.headerColumns || 0);
+          ctx.fillStyle = isHeader ? "#e2e8f0" : "#ffffff";
+          ctx.fillRect(curX, curY, cw, rh);
+          ctx.strokeStyle = table.borderColor || "#94a3b8";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(curX, curY, cw, rh);
+
+          const cellText = IworkPdfRenderer.#sanitizeText(rows[r][c] || "");
+          if (cellText) {
+            ctx.fillStyle = "#0f172a";
+            ctx.font = `${isHeader ? "700 " : ""}${fontSize}px ${FONT_STACK}`;
+            ctx.textAlign = "left";
+            ctx.fillText(cellText, curX + 8, curY + rh / 2, Math.max(8, cw - 16));
+          }
+          curX += cw;
+        }
+        curY += rh;
+      }
+      ctx.restore();
+    }
+
+    static #drawTextBlock(ctx, block) {
+      const pad = block.padding || { top: 0, right: 0, bottom: 0, left: 0 };
+      const boxW = Math.max(20, (block.width || 200) - pad.left - pad.right);
+      const baseFontSize = Math.max(10, Number(block.fontSize) || 20);
+      const lineHeightPx = baseFontSize * (Number(block.lineHeight) || 1.25);
+
+      const paragraphs = block.paragraphs?.length
+        ? block.paragraphs
+        : [{ runs: [{ text: block.text || "" }] }];
+
+      const linesToDraw = [];
+      for (const para of paragraphs) {
+        const rawText = (para.runs || []).map((r) => r.text || "").join("");
+        const clean = IworkPdfRenderer.#sanitizeText(rawText);
+        if (!clean && linesToDraw.length > 0) {
+          linesToDraw.push({ text: "", style: para, bullet: false });
+          continue;
+        }
+        if (!clean) continue;
+
+        const firstRun = para.runs?.[0] || {};
+        const bold = Boolean(firstRun.bold ?? para.bold ?? block.bold);
+        const italic = Boolean(firstRun.italic ?? para.italic ?? block.italic);
+        const color = firstRun.color || para.color || block.color || "#172033";
+        const bulletPrefix = para.bullet ? "• " : "";
+        const font = `${italic ? "italic " : ""}${
+          bold ? "700 " : ""
+        }${baseFontSize}px ${FONT_STACK}`;
+
+        ctx.font = font;
+        const wrapped = IworkPdfRenderer.wrapTextLines(
+          ctx,
+          `${bulletPrefix}${clean}`,
+          boxW,
+        );
+        for (const line of wrapped) {
+          linesToDraw.push({ text: line, font, color });
+        }
+      }
+
+      if (linesToDraw.length === 0) return;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(block.x, block.y, block.width || 2000, block.height || 2000);
+      ctx.clip();
+
+      const totalTextHeight = linesToDraw.length * lineHeightPx;
+      let startY = block.y + pad.top;
+      if (block.verticalAlign === "middle") {
+        startY = block.y + Math.max(pad.top, ((block.height || 0) - totalTextHeight) / 2);
+      } else if (block.verticalAlign === "bottom") {
+        startY = block.y + Math.max(pad.top, (block.height || 0) - pad.bottom - totalTextHeight);
+      }
+
+      const align = block.align || "left";
+      const anchorX = align === "center"
+        ? block.x + pad.left + boxW / 2
+        : align === "right"
+        ? block.x + pad.left + boxW
+        : block.x + pad.left;
+
+      ctx.textAlign = align;
+      ctx.textBaseline = "top";
+
+      for (let i = 0; i < linesToDraw.length; i++) {
+        const item = linesToDraw[i];
+        if (!item.text) continue;
+        ctx.font = item.font;
+        ctx.fillStyle = item.color;
+        ctx.fillText(item.text, anchorX, startY + i * lineHeightPx);
+      }
+      ctx.restore();
+    }
+
+    /**
+     * 日本語文字・空白を含めて指定幅以内に折り返す
+     * @param {CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D} ctx
+     * @param {string} text
+     * @param {number} maxWidth
+     * @returns {string[]}
+     */
+    static wrapTextLines(ctx, text, maxWidth) {
+      const hardLines = String(text || "").split(/\r?\n/);
+      const output = [];
+      for (const hard of hardLines) {
+        if (!hard) {
+          output.push("");
+          continue;
+        }
+        let line = "";
+        for (const ch of hard) {
+          const candidate = line + ch;
+          if (line && ctx.measureText(candidate).width > maxWidth) {
+            output.push(line);
+            line = ch === " " ? "" : ch;
+          } else {
+            line = candidate;
+          }
+        }
+        if (line) output.push(line);
+      }
+      return output;
+    }
+
+    static #sanitizeText(text) {
+      return String(text || "").replace(/\uFFFC/g, "").trim();
+    }
+  }
+
+  root.IworkPdfRenderer = IworkPdfRenderer;
+})();

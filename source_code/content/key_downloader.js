@@ -105,14 +105,14 @@
       }
       const keyBytes = new Uint8Array(await response.arrayBuffer());
 
-      // Stage 1: コンテンツ内でローカル ZIP 抽出を優先実行（巨大な通信往復を避ける）
+      // Stage 1: コンテンツ内でローカル ZIP 抽出 or 内蔵 .iwa レンダラを優先実行（外部送信なし）
       let result = await this.converter.convert(keyBytes, {
         filename: sourceFilename,
         converterEndpointUrl: "",
       });
 
       // Stage 2: 外部/ローカル変換エンドポイントが設定されていれば CORS 回避のため background 経由で変換
-      if (!result.ok && this.settings.converterEndpointUrl) {
+      if (this.settings.converterEndpointUrl && result.source !== "embedded-preview") {
         const bgResult = await root.BrowserApi.sendMessage({
           type: "CONVERT_KEY_BYTES",
           filename: sourceFilename,
@@ -124,8 +124,6 @@
             source: bgResult.source || "endpoint",
             pdfBytes: root.BrowserApi.base64ToBytes(bgResult.pdfBase64),
           };
-        } else if (bgResult?.reason) {
-          result = { ok: false, reason: bgResult.reason };
         }
       }
 
@@ -133,6 +131,8 @@
         this.#triggerBlobDownload(result.pdfBytes, pdfFilename, "application/pdf");
         const noticeTpl = result.source === "endpoint"
           ? this.config.ui.keyConvertedEndpointNotice
+          : result.source === "iwork-renderer"
+          ? (this.config.ui.keyConvertedIworkNotice || this.config.ui.keyConvertedEmbeddedNotice)
           : this.config.ui.keyConvertedEmbeddedNotice;
         this.ui.showFormattedToast(noticeTpl, { filename: pdfFilename }, "info");
         return { ok: true, filename: pdfFilename, source: result.source };

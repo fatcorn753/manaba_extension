@@ -49,6 +49,8 @@
       if (message.ok) {
         const tpl = message.source === "endpoint"
           ? this.config.ui.keyConvertedEndpointNotice
+          : message.source === "iwork-renderer"
+          ? (this.config.ui.keyConvertedIworkNotice || this.config.ui.keyConvertedEmbeddedNotice)
           : this.config.ui.keyConvertedEmbeddedNotice;
         this.ui.showFormattedToast(tpl, { filename: message.filename }, "info");
       } else {

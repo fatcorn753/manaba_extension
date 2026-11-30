@@ -73,3 +73,59 @@ Deno.test("KeynoteConverter.isValidEndpointUrl: http/https と空文字のみ許
   assert.equal(KeynoteConverter.isValidEndpointUrl("ftp://example.com"), false);
   assert.equal(KeynoteConverter.isValidEndpointUrl("not-a-url"), false);
 });
+
+Deno.test("KeynoteConverter: 内蔵 PDF 不在かつエンドポイント未設定時は内蔵 .iwa レンダラへフォールバックする", async () => {
+  const keyBytes = await buildTestZip([
+    { name: "Index/Slide.iwa", data: new Uint8Array([1, 2, 3]), deflate: true },
+  ]);
+  const renderedPdf = new TextEncoder().encode("%PDF-1.4\n%from iwork renderer");
+  const originalRenderer = globalThis.ManabaExt.IworkPdfRenderer;
+
+  globalThis.ManabaExt.IworkPdfRenderer = {
+    renderKeyToPdf() {
+      return Promise.resolve({ ok: true, pdfBytes: renderedPdf, pageCount: 3 });
+    },
+  };
+
+  try {
+    const converter = new KeynoteConverter();
+    const result = await converter.convert(keyBytes, { filename: "10. API.key" });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.source, "iwork-renderer");
+    assert.equal(result.pageCount, 3);
+    assert.deepEqual(result.pdfBytes, renderedPdf);
+  } finally {
+    globalThis.ManabaExt.IworkPdfRenderer = originalRenderer;
+  }
+});
+
+Deno.test("KeynoteConverter: エンドポイント失敗時も内蔵 .iwa レンダラで救済変換できる", async () => {
+  const keyBytes = await buildTestZip([
+    { name: "Index/Slide.iwa", data: new Uint8Array([1, 2, 3]), deflate: true },
+  ]);
+  const renderedPdf = new TextEncoder().encode("%PDF-1.4\n%fallback iwork");
+  const originalRenderer = globalThis.ManabaExt.IworkPdfRenderer;
+
+  globalThis.ManabaExt.IworkPdfRenderer = {
+    renderKeyToPdf() {
+      return Promise.resolve({ ok: true, pdfBytes: renderedPdf, pageCount: 1 });
+    },
+  };
+
+  try {
+    const converter = new KeynoteConverter({
+      fetchImpl: () => Promise.resolve(new Response("server down", { status: 503 })),
+    });
+    const result = await converter.convert(keyBytes, {
+      filename: "10. API.key",
+      converterEndpointUrl: "http://localhost:8787/convert",
+    });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.source, "iwork-renderer");
+    assert.deepEqual(result.pdfBytes, renderedPdf);
+  } finally {
+    globalThis.ManabaExt.IworkPdfRenderer = originalRenderer;
+  }
+});
