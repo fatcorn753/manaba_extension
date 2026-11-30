@@ -199,9 +199,11 @@
         const titleTpl = this.config.ui.keyPreviewReadyTitle || "{filename}";
         btn.title = titleTpl.replaceAll("{filename}", pdfFilename);
       } else {
+        console.warn("[manaba-ext] Key preload conversion failed:", sourceFilename, record.reason);
         btn.dataset.state = "error";
         btn.textContent = this.config.ui.keyPreviewFailedLabel || "PDF変換不可";
-        btn.title = this.config.ui.keyPreviewFailedTitle || "";
+        const failTpl = this.config.ui.keyPreviewFailedTitle || "";
+        btn.title = failTpl.replaceAll("{reason}", record.reason || "unknown");
       }
     }
 
@@ -431,7 +433,7 @@
 
       this.ui.showFormattedToast(
         this.config.ui.keyConvertUnsupportedNotice,
-        { filename: sourceFilename },
+        { filename: sourceFilename, reason: result.reason || "unknown" },
         "warning",
       );
 
