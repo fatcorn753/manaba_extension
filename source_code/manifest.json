@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "manaba Extension",
   "description": "manaba の提出ファイルリネームと .key ファイルの自動 PDF 変換を提供するクロスブラウザ拡張機能",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "browser_specific_settings": {
     "gecko": {
       "id": "manaba-extension@chibatech.ac.jp",
@@ -27,9 +27,17 @@
     "128": "icons/icon128.png"
   },
   "background": {
-    "scripts": ["background.js"],
-    "service_worker": "background.js",
-    "type": "module"
+    "scripts": [
+      "vendor/key2pdf.bundle.js",
+      "shared/browser_api.js",
+      "shared/filename_utils.js",
+      "shared/zip_reader.js",
+      "shared/pdf_builder.js",
+      "shared/iwork_pdf_renderer.js",
+      "shared/key_converter.js",
+      "shared/config_loader.js",
+      "background.js"
+    ]
   },
   "content_scripts": [
     {

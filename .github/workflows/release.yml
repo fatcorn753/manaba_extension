@@ -20,10 +20,15 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
       - name: Verify key2pdf submodule sync
         run: sh scripts/sync_key2pdf.sh --check
 
-      - name: Extract version and build package
+      - name: Extract version and build store packages
         id: package
         run: |
           RAW_VERSION=$(jq -r '.version' source_code/manifest.json)
@@ -34,25 +39,27 @@ jobs:
             TAG_NAME="v${RAW_VERSION}"
           fi
           VERSION_UNDERSCORE=$(echo "$RAW_VERSION" | tr '.' '_')
-          ZIP_NAME="manaba_extension_v${VERSION_UNDERSCORE}.zip"
 
           sh scripts/package.sh
 
-          echo "raw_version=${RAW_VERSION}" >> "$GITHUB_OUTPUT"
           echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
-          echo "zip_path=dist/${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+          echo "firefox_zip=dist/manaba_extension_firefox_v${VERSION_UNDERSCORE}.zip" >> "$GITHUB_OUTPUT"
+          echo "chromium_zip=dist/manaba_extension_chromium_v${VERSION_UNDERSCORE}.zip" >> "$GITHUB_OUTPUT"
+          echo "source_zip=dist/manaba_extension_source_v${VERSION_UNDERSCORE}.zip" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release if not exists
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ steps.package.outputs.tag_name }}"
-          ZIP="${{ steps.package.outputs.zip_path }}"
+          FIREFOX_ZIP="${{ steps.package.outputs.firefox_zip }}"
+          CHROMIUM_ZIP="${{ steps.package.outputs.chromium_zip }}"
+          SOURCE_ZIP="${{ steps.package.outputs.source_zip }}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists. Uploading asset..."
-            gh release upload "$TAG" "$ZIP" --clobber
+            echo "Release $TAG already exists. Uploading assets..."
+            gh release upload "$TAG" "$FIREFOX_ZIP" "$CHROMIUM_ZIP" "$SOURCE_ZIP" --clobber
           else
-            gh release create "$TAG" "$ZIP" \
+            gh release create "$TAG" "$FIREFOX_ZIP" "$CHROMIUM_ZIP" "$SOURCE_ZIP" \
               --target "${{ github.sha }}" \
               --title "${TAG}" \
               --generate-notes

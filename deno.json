@@ -1,9 +1,9 @@
 {
   "tasks": {
     "test": "deno test --allow-read --allow-env tests/",
-    "lint": "deno lint source_code/ converter/ tests/",
-    "fmt": "deno fmt source_code/ converter/ tests/",
-    "fmt:check": "deno fmt --check source_code/ converter/ tests/",
+    "lint": "deno lint source_code/ converter/ tests/ scripts/",
+    "fmt": "deno fmt source_code/ converter/ tests/ scripts/",
+    "fmt:check": "deno fmt --check source_code/ converter/ tests/ scripts/",
     "check": "deno task fmt:check && deno task lint && deno check converter/local_server.ts && deno task test",
     "converter": "deno run --allow-net --allow-run --allow-read --allow-write --allow-env converter/local_server.ts",
     "sync:key2pdf": "sh scripts/sync_key2pdf.sh",
