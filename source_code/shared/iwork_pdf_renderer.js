@@ -21,6 +21,16 @@
      */
     static async renderKeyToPdf(keyBytes, options = {}) {
       const parser = globalThis.ManabaExtIworkParser || globalThis.window?.ManabaExtIworkParser;
+      const key2pdfEngine = globalThis.Key2Pdf?.Key2Pdf || globalThis.Key2PdfEngine;
+
+      // key2pdf (git submodule バンドル) が利用可能で、テスト用簡易パーサモックに差し替えられていない場合は優先利用する
+      if (key2pdfEngine?.renderKeyToPdf && (!parser || parser.__decodeRaw)) {
+        return await key2pdfEngine.renderKeyToPdf(keyBytes, {
+          maxRenderWidth: options.maxRenderWidth || 1920,
+          jpegQuality: options.jpegQuality || 0.92,
+        });
+      }
+
       const PdfBuilder = root.PdfBuilder;
       if (!parser?.parseIworkDocument) {
         return { ok: false, reason: "iwork_parser_unavailable" };
