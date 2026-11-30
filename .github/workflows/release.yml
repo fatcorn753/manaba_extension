@@ -25,6 +25,11 @@ jobs:
         with:
           deno-version: v2.x
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: Verify key2pdf submodule sync
         run: sh scripts/sync_key2pdf.sh --check
 
@@ -46,6 +51,7 @@ jobs:
           echo "firefox_zip=dist/manaba_extension_firefox_v${VERSION_UNDERSCORE}.zip" >> "$GITHUB_OUTPUT"
           echo "chromium_zip=dist/manaba_extension_chromium_v${VERSION_UNDERSCORE}.zip" >> "$GITHUB_OUTPUT"
           echo "source_zip=dist/manaba_extension_source_v${VERSION_UNDERSCORE}.zip" >> "$GITHUB_OUTPUT"
+          echo "xpi_file=dist/v${VERSION_UNDERSCORE}.xpi" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release if not exists
         env:
@@ -64,3 +70,16 @@ jobs:
               --title "${TAG}" \
               --generate-notes
           fi
+
+      - name: Sign and upload unlisted Firefox XPI
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -z "$AMO_JWT_ISSUER" ] || [ -z "$AMO_JWT_SECRET" ]; then
+            echo "AMO_JWT_ISSUER / AMO_JWT_SECRET are not configured; skipping unlisted XPI signing."
+            exit 0
+          fi
+          sh scripts/sign_xpi.sh
+          gh release upload "${{ steps.package.outputs.tag_name }}" "${{ steps.package.outputs.xpi_file }}" --clobber
