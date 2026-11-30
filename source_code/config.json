@@ -27,6 +27,16 @@
       "input[type=\"submit\"][value*=\"追加\"]",
       "input[type=\"submit\"][value*=\"添付\"]"
     ],
+    "cancelSubmitSelectors": [
+      "input[type=\"submit\"][value*=\"提出取消\"]",
+      "input[type=\"submit\"][value*=\"再提出\"]",
+      "button[name*=\"cancel\" i]"
+    ],
+    "commitSubmitSelectors": [
+      "input[type=\"submit\"][name*=\"commitdone\" i]",
+      "input[type=\"submit\"][value=\"提出\"]",
+      "button[name*=\"commitdone\" i]"
+    ],
     "uploadedFileListContainerSelectors": [
       ".report-form",
       ".report-formV2",
@@ -69,6 +79,7 @@
       "insufficientMarginFallback": "締切直前（残り {seconds} 秒）のため削除先行フォールバックは禁止されました（旧ファイルは保持されています）。",
       "deadlineUnknownFallback": "受付終了日時を取得できないため安全ガードが機能せず、削除先行フォールバックを中止しました。",
       "confirmDeleteFallback": "ファイル数上限等で新規ファイルの先出しアップロードが受理されませんでした。\n旧ファイル（{oldFilename}）を削除してから新ファイル名（{newFilename}）で再アップロードしますか？\n（万一失敗した場合は元ファイルを自動ダウンロード退避します）",
+      "confirmSubmittedRenameResubmit": "提出済みの状態を一時的に取り消し（提出取消）、ファイル名を「{oldFilename}」→「{newFilename}」へ変更して自動的に再提出しますか？\n（万一途中で中断された場合は、元のファイルをローカルへ緊急退避保存します）",
       "backupSavedNotice": "再アップロードが中断されたため、元のファイルをローカルへ緊急退避保存しました: {filename}",
       "sameNameNotice": "変更前と同じファイル名です。"
     },
@@ -80,6 +91,10 @@
     "renamePendingUploadNotice": "旧ファイルを削除しました。新しいファイル名で再アップロードを実行しています…",
     "renameInProgressNotice": "安全トランザクションでリネーム中（新ファイル名で先出しアップロード中）…",
     "renameCompletedNotice": "ファイル名を変更しました: {filename}",
+    "submittedRenameInProgressNotice": "提出を一時取消し、安全トランザクションでリネーム・再提出を実行しています…",
+    "submittedRenameCompletedNotice": "ファイル名を「{filename}」に変更し、再提出を完了しました。",
+    "submittedRenamePartialDraftNotice": "リネームは完了しましたが自動再提出に失敗したため下書き状態です。画面を確認して「提出」を押してください（元ファイルも退避保存しました）。",
+    "submittedCancelFailedNotice": "提出取消後の編集画面を取得できなかったため中断しました（元の提出状態は変更されていません）。",
     "renameFailedNotice": "ファイル名の変更に失敗しました: {reason}",
     "keyConvertingNotice": "{filename} を PDF に変換しています…",
     "keyConvertedEmbeddedNotice": "{filename} をローカルで PDF 化しました。",
