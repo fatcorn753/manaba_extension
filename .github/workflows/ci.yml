@@ -11,9 +11,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+      - name: Verify key2pdf submodule sync
+        run: sh scripts/sync_key2pdf.sh --check
       - name: Check formatting
         run: deno task fmt:check
       - name: Run linter
