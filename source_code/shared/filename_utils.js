@@ -8,6 +8,7 @@
   const FORBIDDEN_FILENAME_CHARS = /[<>:"/\\|?*\u0000-\u001f\u007f]/g;
   const WINDOWS_RESERVED_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
   const CONTENT_DISPOSITION_UTF8 = /filename\*\s*=\s*(?:UTF-8''|utf-8'')([^;\r\n]+)/i;
+  const CONTENT_DISPOSITION_CONT_PART = /filename\*(\d+)\*?\s*=\s*([^;\r\n]+)/gi;
   const CONTENT_DISPOSITION_PLAIN = /filename\s*=\s*"?([^";\r\n]+)"?/i;
 
   /**
@@ -98,7 +99,7 @@
     }
 
     /**
-     * Content-Disposition ヘッダ値からファイル名を抽出する
+     * Content-Disposition ヘッダ値からファイル名を抽出する（RFC 5987 / RFC 2231 継続形式対応）
      * @param {string} headerValue
      * @returns {string}
      */
@@ -108,10 +109,31 @@
 
       const utf8Match = value.match(CONTENT_DISPOSITION_UTF8);
       if (utf8Match?.[1]) {
+        const raw = utf8Match[1].trim().replace(/^"|"$/g, "");
         try {
-          return decodeURIComponent(utf8Match[1].trim().replace(/^"|"$/g, ""));
+          return decodeURIComponent(raw);
         } catch {
-          return utf8Match[1].trim().replace(/^"|"$/g, "");
+          return raw;
+        }
+      }
+
+      // RFC 2231 継続形式 (例: manaba の filename*0*=utf-8''10.%20API.key)
+      const parts = [];
+      for (const match of value.matchAll(CONTENT_DISPOSITION_CONT_PART)) {
+        parts.push({
+          index: Number(match[1]),
+          raw: match[2].trim().replace(/^"|"$/g, ""),
+        });
+      }
+      if (parts.length > 0) {
+        parts.sort((a, b) => a.index - b.index);
+        const joined = parts
+          .map((p) => p.raw.replace(/^(?:UTF-8|utf-8)''/i, ""))
+          .join("");
+        try {
+          return decodeURIComponent(joined);
+        } catch {
+          return joined;
         }
       }
 
