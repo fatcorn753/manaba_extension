@@ -1,0 +1,73 @@
+// content.js — manaba ページ上の統合エントリポイント
+
+(() => {
+  const root = globalThis.ManabaExt ?? (globalThis.ManabaExt = {});
+
+  /**
+   * コンテンツスクリプト全体の初期化と設定同期を管理するコントローラ
+   */
+  class ManabaContentApp {
+    constructor() {
+      this.config = null;
+      this.ui = null;
+      this.renamer = null;
+      this.keyDownloader = null;
+    }
+
+    async start() {
+      this.config = await root.ConfigLoader.load();
+      const settings = await root.ConfigLoader.getSettings(this.config);
+
+      this.ui = new root.UiManager(this.config);
+      await this.ui.init();
+
+      this.renamer = new root.ManabaFileRenamer(this.config, this.ui);
+      await this.renamer.init(settings);
+
+      this.keyDownloader = new root.ManabaKeyDownloader(this.config, this.ui);
+      this.keyDownloader.init(settings);
+
+      const api = root.BrowserApi.getRawApi();
+      api?.storage?.onChanged?.addListener((changes, areaName) => {
+        if (areaName !== "local") return;
+        const key = this.config.storageKeys.settings;
+        if (changes[key]?.newValue) {
+          const updated = { ...this.config.defaults, ...changes[key].newValue };
+          this.renamer?.updateSettings(updated);
+          this.keyDownloader?.updateSettings(updated);
+        }
+      });
+
+      api?.runtime?.onMessage?.addListener((message) => {
+        if (message?.type === "KEY_CONVERT_STATUS") {
+          this.#handleBackgroundKeyStatus(message);
+        }
+      });
+    }
+
+    #handleBackgroundKeyStatus(message) {
+      if (message.ok) {
+        const tpl = message.source === "endpoint"
+          ? this.config.ui.keyConvertedEndpointNotice
+          : this.config.ui.keyConvertedEmbeddedNotice;
+        this.ui.showFormattedToast(tpl, { filename: message.filename }, "info");
+      } else {
+        this.ui.showFormattedToast(
+          this.config.ui.keyConvertUnsupportedNotice,
+          { filename: message.filename },
+          "warning",
+        );
+      }
+    }
+  }
+
+  // テスト環境（ブラウザ以外の直接実行）での自動起動を回避
+  if (typeof globalThis.document !== "undefined" && !globalThis.__MANABA_EXT_TEST__) {
+    const app = new ManabaContentApp();
+    app.start().catch((err) => {
+      console.error("[manaba-ext] Initialization failed:", err);
+    });
+  }
+
+  root.ManabaContentApp = ManabaContentApp;
+})();

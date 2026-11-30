@@ -1,0 +1,55 @@
+<template class="manaba-ext-rename-button-tpl">
+  <button
+    type="button"
+    class="manaba-ext-rename-btn"
+    data-manaba-ext-action="rename"
+    data-state="ready"
+  ></button>
+</template>
+
+<template class="manaba-ext-dialog-tpl">
+  <dialog class="manaba-ext-dialog" data-manaba-ext-dialog="rename">
+    <form method="dialog" class="manaba-ext-dialog-form">
+      <header class="manaba-ext-dialog-header">
+        <h2 data-manaba-ext-field="title"></h2>
+        <p data-manaba-ext-field="description"></p>
+      </header>
+      <section class="manaba-ext-dialog-body">
+        <label class="manaba-ext-field" data-manaba-ext-picker-row data-state="hidden">
+          <span data-manaba-ext-field="picker-label"></span>
+          <select name="fileIndex" data-manaba-ext-field="file-picker"></select>
+        </label>
+        <label class="manaba-ext-field">
+          <span data-manaba-ext-field="input-label"></span>
+          <input
+            type="text"
+            name="filename"
+            autocomplete="off"
+            required
+            data-manaba-ext-field="filename-input"
+          >
+        </label>
+        <output class="manaba-ext-dialog-error" data-manaba-ext-field="error"
+          data-state="hidden"></output>
+      </section>
+      <menu class="manaba-ext-dialog-actions">
+        <button type="button" value="cancel" data-manaba-ext-action="cancel"></button>
+        <button type="submit" value="confirm" data-manaba-ext-action="confirm"></button>
+      </menu>
+    </form>
+  </dialog>
+</template>
+
+<template class="manaba-ext-toast-region-tpl">
+  <aside
+    class="manaba-ext-toast-region"
+    aria-live="polite"
+    data-manaba-ext-toast-region
+  ></aside>
+</template>
+
+<template class="manaba-ext-toast-tpl">
+  <article class="manaba-ext-toast" data-tone="info" data-state="open">
+    <p data-manaba-ext-field="message"></p>
+  </article>
+</template>
