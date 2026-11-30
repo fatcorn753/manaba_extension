@@ -20,6 +20,7 @@
       this.fetchImpl = options.fetchImpl || globalThis.fetch?.bind(globalThis);
       this.enabled = true;
       this.observer = null;
+      this.scanTimer = null;
       this.updatingInputs = new WeakSet();
       this.boundFileInputs = new WeakMap();
       this.tx = root.RenameTransaction
@@ -41,16 +42,46 @@
       this.scan();
 
       if (typeof MutationObserver === "function" && this.doc?.body) {
-        this.observer = new MutationObserver(() => {
-          if (this.enabled) {
-            this.scan();
-          }
+        this.observer = new MutationObserver((mutations) => {
+          if (!this.enabled) return;
+          const hasExternalMutation = mutations.some((m) =>
+            ManabaFileRenamer.#isExternalNodeList(m.addedNodes) ||
+            ManabaFileRenamer.#isExternalNodeList(m.removedNodes)
+          );
+          if (!hasExternalMutation) return;
+          this.#scheduleScan();
         });
         this.observer.observe(this.doc.body, {
           childList: true,
           subtree: true,
         });
       }
+    }
+
+    static #isExternalNodeList(nodeList) {
+      if (!nodeList || nodeList.length === 0) return false;
+      for (const node of nodeList) {
+        if (node?.nodeType !== 1) continue;
+        if (
+          !node.dataset?.manabaExtAction &&
+          !node.dataset?.manabaExtDialog &&
+          !node.hasAttribute?.("data-manaba-ext-toast-region") &&
+          !node.classList?.contains?.("manaba-ext-toast")
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    #scheduleScan() {
+      if (this.scanTimer !== null) return;
+      this.scanTimer = globalThis.setTimeout(() => {
+        this.scanTimer = null;
+        if (this.enabled) {
+          this.scan();
+        }
+      }, 120);
     }
 
     updateSettings(settings) {
@@ -63,6 +94,10 @@
     }
 
     destroy() {
+      if (this.scanTimer !== null) {
+        globalThis.clearTimeout(this.scanTimer);
+        this.scanTimer = null;
+      }
       this.observer?.disconnect();
       this.observer = null;
       this.removeInjectedButtons();
@@ -79,6 +114,8 @@
       if (!this.enabled || !this.doc) return;
       this.#bindPreUploadInputs();
       this.#bindUploadedFileRows();
+      // 自ら挿入したボタンによる MutationObserver 再発火を抑止
+      this.observer?.takeRecords?.();
     }
 
     #bindPreUploadInputs() {
@@ -170,19 +207,43 @@
 
       if (isAutoSubmit && !hasFiles) {
         // manaba 2.98 の即時送信型 input では未選択時も「名前を指定して追加」として常時利用可能にする
-        btn.disabled = false;
-        btn.dataset.state = "ready";
-        btn.textContent = this.config.ui.preRenamePickButtonLabel;
-        btn.title = this.config.ui.preRenamePickButtonTitle;
+        ManabaFileRenamer.applyButtonVisual(btn, {
+          disabled: false,
+          state: "ready",
+          label: this.config.ui.preRenamePickButtonLabel,
+          title: this.config.ui.preRenamePickButtonTitle,
+        });
         return;
       }
 
-      btn.disabled = !hasFiles;
-      btn.dataset.state = hasFiles ? "ready" : "empty";
-      btn.textContent = this.config.ui.renameButtonLabel;
-      btn.title = hasFiles
-        ? this.config.ui.renameButtonTitle
-        : `${this.config.ui.renameButtonTitle}（${this.config.ui.noFileSelectedLabel}）`;
+      ManabaFileRenamer.applyButtonVisual(btn, {
+        disabled: !hasFiles,
+        state: hasFiles ? "ready" : "empty",
+        label: this.config.ui.renameButtonLabel,
+        title: hasFiles
+          ? this.config.ui.renameButtonTitle
+          : `${this.config.ui.renameButtonTitle}（${this.config.ui.noFileSelectedLabel}）`,
+      });
+    }
+
+    /**
+     * DOM ミューテーションループを防ぐため、変更があったプロパティのみを更新する
+     * @param {HTMLButtonElement} btn
+     * @param {{ disabled: boolean, state: string, label: string, title: string }} next
+     */
+    static applyButtonVisual(btn, next) {
+      if (btn.disabled !== next.disabled) {
+        btn.disabled = next.disabled;
+      }
+      if (btn.dataset.state !== next.state) {
+        btn.dataset.state = next.state;
+      }
+      if (btn.textContent !== next.label) {
+        btn.textContent = next.label;
+      }
+      if (btn.title !== next.title) {
+        btn.title = next.title;
+      }
     }
 
     async #handlePreUploadAction(input, isAutoSubmit) {
