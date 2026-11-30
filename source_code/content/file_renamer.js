@@ -31,6 +31,11 @@
             const msg = tpl.replace("{oldFilename}", oldName).replace("{newFilename}", newName);
             return this.ui.confirmAction(this.config.ui.dialogTitle, msg);
           },
+          confirmSubmittedRename: (oldName, newName) => {
+            const tpl = this.config.ui.deadlineGuard.confirmSubmittedRenameResubmit;
+            const msg = tpl.replace("{oldFilename}", oldName).replace("{newFilename}", newName);
+            return this.ui.confirmAction(this.config.ui.dialogTitle, msg);
+          },
         })
         : null;
     }
@@ -369,17 +374,45 @@
           if (!row) continue;
 
           const deleteControl = ManabaFileRenamer.findDeleteControlInRow(row, keywords);
-          if (!deleteControl) continue;
+          if (deleteControl) {
+            link.dataset.manabaExtBound = "true";
+            const btn = this.ui.createRenameButton();
+            btn.dataset.manabaExtRole = "uploaded";
+
+            const deleteAnchor = deleteControl.closest?.("span") || deleteControl;
+            deleteAnchor.insertAdjacentElement("beforebegin", btn);
+
+            btn.addEventListener("click", () => {
+              this.#handleUploadedFileRename(link, deleteControl, btn).catch((err) => {
+                this.ui.showFormattedToast(
+                  this.config.ui.renameFailedNotice,
+                  { reason: err instanceof Error ? err.message : String(err) },
+                  "error",
+                );
+              });
+            });
+            continue;
+          }
+
+          // 提出済み画面（「提出取消(再提出する)」ボタン有り）の添付ファイル行にも対応
+          const form = row.closest?.("form") || link.closest?.("form");
+          const cancelControl = form && !link.closest?.(".upload, .buttons, .infomsg")
+            ? root.DomAdapter?.findCancelSubmitControl?.(form, this.config)
+            : null;
+          if (!cancelControl) continue;
 
           link.dataset.manabaExtBound = "true";
           const btn = this.ui.createRenameButton();
-          btn.dataset.manabaExtRole = "uploaded";
+          btn.dataset.manabaExtRole = "submitted";
 
-          const deleteAnchor = deleteControl.closest?.("span") || deleteControl;
-          deleteAnchor.insertAdjacentElement("beforebegin", btn);
+          const previewControl = row.querySelector?.(
+            'input[type="image"][src*="preview" i], input[type="image"][onclick*="preview" i]',
+          );
+          const anchor = previewControl || link;
+          anchor.insertAdjacentElement("afterend", btn);
 
           btn.addEventListener("click", () => {
-            this.#handleUploadedFileRename(link, deleteControl, btn).catch((err) => {
+            this.#handleSubmittedFileRename(link, form, cancelControl, btn).catch((err) => {
               this.ui.showFormattedToast(
                 this.config.ui.renameFailedNotice,
                 { reason: err instanceof Error ? err.message : String(err) },
@@ -497,6 +530,68 @@
       }
     }
 
+    async #handleSubmittedFileRename(fileLink, form, cancelControl, button) {
+      if (!form || !cancelControl || !this.tx) {
+        this.ui.showToast(this.config.ui.readOnlyNotice, "warning");
+        return;
+      }
+
+      const oldFilename = String(fileLink.textContent || "").trim() ||
+        root.FilenameUtils.extractFilenameFromUrl(fileLink.href) ||
+        "file";
+
+      const result = await this.ui.promptRename([oldFilename]);
+      if (!result) return;
+
+      if (result.newFilename === oldFilename) {
+        this.ui.showToast(this.config.ui.deadlineGuard.sameNameNotice, "info");
+        return;
+      }
+
+      button.disabled = true;
+      button.dataset.state = "empty";
+      this.ui.showToast(
+        this.config.ui.submittedRenameInProgressNotice || this.config.ui.renameInProgressNotice,
+        "info",
+      );
+
+      try {
+        const txResult = await this.tx.executeSubmittedRename({
+          doc: this.doc,
+          form,
+          fileUrl: fileLink.href,
+          oldFilename,
+          newFilename: result.newFilename,
+          cancelControl,
+          baseUrl: this.loc?.href,
+        });
+
+        if (txResult.ok) {
+          this.ui.showFormattedToast(
+            this.config.ui.submittedRenameCompletedNotice || this.config.ui.renameCompletedNotice,
+            { filename: result.newFilename },
+            "info",
+          );
+          return;
+        }
+
+        if (txResult.partialDraft) {
+          this.ui.showToast(this.config.ui.submittedRenamePartialDraftNotice, "error");
+          return;
+        }
+
+        if (txResult.reason === "submitted_cancel_failed") {
+          this.ui.showToast(this.config.ui.submittedCancelFailedNotice, "warning");
+          return;
+        }
+
+        this.#reportTxFailure(txResult, oldFilename);
+      } finally {
+        button.disabled = false;
+        button.dataset.state = "ready";
+      }
+    }
+
     #reportTxFailure(txResult, oldFilename) {
       const dg = this.config.ui.deadlineGuard;
       const seconds = txResult.remainingMs != null
@@ -519,6 +614,7 @@
           this.ui.showToast(dg.deadlineUnknownFallback, "warning");
           break;
         case "fallback_cancelled_by_user":
+        case "submitted_rename_cancelled_by_user":
           break;
         default:
           this.ui.showFormattedToast(
