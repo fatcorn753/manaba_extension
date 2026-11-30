@@ -42,7 +42,12 @@
 }
 
 .manaba-ext-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
   width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
   padding: 0;
   border: 1px solid var(--manaba-ext-border);
   border-radius: 10px;
