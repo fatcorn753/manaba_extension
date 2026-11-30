@@ -1,0 +1,173 @@
+:root {
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --border: #e2e8f0;
+  --text: #0f172a;
+  --muted: #64748b;
+  --accent: #1d6f42;
+  --accent-hover: #155532;
+  --danger: #b91c1c;
+  --radius: 8px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  width: 360px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.popup-root {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+}
+
+.popup-header {
+  display: grid;
+  gap: 2px;
+}
+
+.popup-header > h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.popup-header > p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.settings-form {
+  display: grid;
+  gap: 12px;
+}
+
+.setting-group {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.setting-group > legend {
+  padding: 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.toggle-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.toggle-row > input[type="checkbox"] {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+
+.toggle-row > span {
+  display: grid;
+  gap: 2px;
+}
+
+.toggle-row strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.toggle-row small,
+.url-field > small {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.url-field {
+  display: grid;
+  gap: 6px;
+}
+
+.url-field > span {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.url-field > input {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.url-field > input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+
+.form-actions > button {
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.form-actions > button[type="button"] {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.form-actions > button[type="submit"] {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--surface);
+}
+
+.form-actions > button[type="submit"]:hover {
+  background: var(--accent-hover);
+}
+
+.status-banner {
+  min-height: 18px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.status-banner[data-state="idle"] {
+  visibility: hidden;
+}
+
+.status-banner[data-tone="error"] {
+  color: var(--danger);
+}

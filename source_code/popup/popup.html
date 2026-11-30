@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>manaba Extension 設定</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <main class="popup-root">
+      <header class="popup-header">
+        <h1 data-field="title">manaba Extension</h1>
+        <p data-field="subtitle">提出ファイルリネーム &amp; .key 自動 PDF 変換</p>
+      </header>
+
+      <form class="settings-form" data-form="settings">
+        <fieldset class="setting-group">
+          <legend>機能トグル</legend>
+
+          <label class="toggle-row">
+            <input type="checkbox" name="renameFeatureEnabled">
+            <span>
+              <strong>提出ファイルのリネームボタン</strong>
+              <small>ファイル選択欄およびアップロード済み一覧の横に「リネーム」ボタンを表示します</small>
+            </span>
+          </label>
+
+          <label class="toggle-row">
+            <input type="checkbox" name="alwaysConvertKeyToPdf">
+            <span>
+              <strong>常に .key を .pdf に変換して保存</strong>
+              <small>manaba から .key をダウンロードする際、ローカルで PDF 化して保存します</small>
+            </span>
+          </label>
+
+          <label class="toggle-row">
+            <input type="checkbox" name="keepOriginalKeyOnFail">
+            <span>
+              <strong>PDF 変換できない場合は元の .key を保存</strong>
+              <small>内蔵プレビュー PDF が無く変換サーバーも未設定の場合にフォールバック保存します</small>
+            </span>
+          </label>
+        </fieldset>
+
+        <fieldset class="setting-group">
+          <legend>外部 / ローカル変換サーバー（任意）</legend>
+          <label class="url-field">
+            <span>変換エンドポイント URL</span>
+            <input
+              type="url"
+              name="converterEndpointUrl"
+              placeholder="http://localhost:8787/convert"
+              autocomplete="off"
+              spellcheck="false"
+            >
+            <small>
+              未入力時はブラウザ内ローカル解析（QuickLook/Preview.pdf 抽出）のみで動作します。
+              内蔵 PDF が無い .key も変換したい場合にローカルサーバーや Cloudflare Workers 等の URL を指定できます。
+            </small>
+          </label>
+          <menu class="form-actions">
+            <button type="button" data-action="clear-url">URL をクリア</button>
+            <button type="submit" data-action="save-url">URL を保存</button>
+          </menu>
+        </fieldset>
+
+        <output class="status-banner" data-field="status" data-state="idle"
+          data-tone="info"></output>
+      </form>
+    </main>
+
+    <script src="../shared/browser_api.js"></script>
+    <script src="../shared/key_converter.js"></script>
+    <script src="../shared/config_loader.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

@@ -1,0 +1,197 @@
+:root {
+  --manaba-ext-accent: #1d6f42;
+  --manaba-ext-accent-hover: #155532;
+  --manaba-ext-surface: #ffffff;
+  --manaba-ext-border: #cbd5e1;
+  --manaba-ext-text: #1e293b;
+  --manaba-ext-muted: #64748b;
+  --manaba-ext-danger: #b91c1c;
+  --manaba-ext-warning: #b45309;
+  --manaba-ext-radius: 6px;
+}
+
+.manaba-ext-rename-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  padding: 2px 10px;
+  border: 1px solid var(--manaba-ext-accent);
+  border-radius: var(--manaba-ext-radius);
+  background: var(--manaba-ext-surface);
+  color: var(--manaba-ext-accent);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  cursor: pointer;
+  vertical-align: middle;
+  transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.manaba-ext-rename-btn:hover:not(:disabled) {
+  background: var(--manaba-ext-accent);
+  color: var(--manaba-ext-surface);
+}
+
+.manaba-ext-rename-btn[data-state="empty"],
+.manaba-ext-rename-btn:disabled {
+  border-color: var(--manaba-ext-border);
+  color: var(--manaba-ext-muted);
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.manaba-ext-dialog {
+  width: min(440px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid var(--manaba-ext-border);
+  border-radius: 10px;
+  background: var(--manaba-ext-surface);
+  color: var(--manaba-ext-text);
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.manaba-ext-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.manaba-ext-dialog-form {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+}
+
+.manaba-ext-dialog-header {
+  display: grid;
+  gap: 6px;
+}
+
+.manaba-ext-dialog-header > h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.manaba-ext-dialog-header > p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--manaba-ext-muted);
+}
+
+.manaba-ext-dialog-body {
+  display: grid;
+  gap: 12px;
+}
+
+.manaba-ext-field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.manaba-ext-field[data-state="hidden"] {
+  display: none;
+}
+
+.manaba-ext-field > input,
+.manaba-ext-field > select {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--manaba-ext-border);
+  border-radius: var(--manaba-ext-radius);
+  font-size: 14px;
+  color: var(--manaba-ext-text);
+  background: var(--manaba-ext-surface);
+}
+
+.manaba-ext-field > input:focus,
+.manaba-ext-field > select:focus {
+  outline: 2px solid var(--manaba-ext-accent);
+  outline-offset: 1px;
+}
+
+.manaba-ext-dialog-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--manaba-ext-danger);
+}
+
+.manaba-ext-dialog-error[data-state="hidden"] {
+  display: none;
+}
+
+.manaba-ext-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+
+.manaba-ext-dialog-actions > button {
+  padding: 7px 14px;
+  border-radius: var(--manaba-ext-radius);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.manaba-ext-dialog-actions > button[value="cancel"] {
+  border: 1px solid var(--manaba-ext-border);
+  background: var(--manaba-ext-surface);
+  color: var(--manaba-ext-text);
+}
+
+.manaba-ext-dialog-actions > button[value="confirm"] {
+  border: 1px solid var(--manaba-ext-accent);
+  background: var(--manaba-ext-accent);
+  color: var(--manaba-ext-surface);
+}
+
+.manaba-ext-dialog-actions > button[value="confirm"]:hover {
+  background: var(--manaba-ext-accent-hover);
+}
+
+.manaba-ext-toast-region {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2147483647;
+  display: grid;
+  gap: 8px;
+  max-width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.manaba-ext-toast {
+  padding: 10px 14px;
+  border-left: 4px solid var(--manaba-ext-accent);
+  border-radius: var(--manaba-ext-radius);
+  background: #0f172a;
+  color: #f8fafc;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.28);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  pointer-events: auto;
+}
+
+.manaba-ext-toast > p {
+  margin: 0;
+}
+
+.manaba-ext-toast[data-tone="warning"] {
+  border-left-color: var(--manaba-ext-warning);
+}
+
+.manaba-ext-toast[data-tone="error"] {
+  border-left-color: var(--manaba-ext-danger);
+}
+
+.manaba-ext-toast[data-state="closing"] {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}

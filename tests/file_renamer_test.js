@@ -1,0 +1,155 @@
+import assert from "node:assert/strict";
+import "../source_code/shared/browser_api.js";
+import "../source_code/shared/filename_utils.js";
+import "../source_code/content/file_renamer.js";
+
+const { ManabaFileRenamer } = globalThis.ManabaExt;
+
+Deno.test("ManabaFileRenamer.replaceInputFileAtIndex: 選択中の File をリネーム済み File に差し替える", () => {
+  class MockDataTransfer {
+    constructor() {
+      this._files = [];
+      this.items = {
+        add: (file) => this._files.push(file),
+      };
+    }
+    get files() {
+      return this._files;
+    }
+  }
+  const prevDataTransfer = globalThis.DataTransfer;
+  globalThis.DataTransfer = MockDataTransfer;
+
+  try {
+    const original = new File(["hello report"], "draft_v1.pdf", {
+      type: "application/pdf",
+      lastModified: 1700000000000,
+    });
+    const second = new File(["appendix"], "appendix.txt", {
+      type: "text/plain",
+      lastModified: 1700000000001,
+    });
+
+    const dt = new DataTransfer();
+    dt.items.add(original);
+    dt.items.add(second);
+
+    const mockInput = { files: dt.files };
+    const ok = ManabaFileRenamer.replaceInputFileAtIndex(mockInput, 0, "提出用レポート.pdf");
+
+    assert.equal(ok, true);
+    assert.equal(mockInput.files.length, 2);
+    assert.equal(mockInput.files[0].name, "提出用レポート.pdf");
+    assert.equal(mockInput.files[0].type, "application/pdf");
+    assert.equal(mockInput.files[0].lastModified, 1700000000000);
+    assert.equal(mockInput.files[1].name, "appendix.txt");
+  } finally {
+    if (prevDataTransfer === undefined) {
+      delete globalThis.DataTransfer;
+    } else {
+      globalThis.DataTransfer = prevDataTransfer;
+    }
+  }
+});
+
+Deno.test("ManabaFileRenamer.findDeleteControlInRow: 日本語/英語の削除ボタンを検出する", () => {
+  const deleteBtn = {
+    textContent: "削除",
+    value: "",
+    dataset: {},
+    getAttribute: () => null,
+  };
+  const downloadLink = {
+    textContent: "report.pdf",
+    value: "",
+    dataset: {},
+    getAttribute: (name) => (name === "href" ? "/files/report.pdf" : null),
+  };
+
+  const mockRow = {
+    querySelectorAll: () => [downloadLink, deleteBtn],
+  };
+
+  const found = ManabaFileRenamer.findDeleteControlInRow(mockRow, ["削除", "delete", "remove"]);
+  assert.equal(found, deleteBtn);
+});
+
+Deno.test("ManabaFileRenamer.isCandidateUploadedFileLink: javascript: やハッシュリンクを除外する", () => {
+  const validLink = {
+    textContent: "kadai.pdf",
+    dataset: {},
+    getAttribute: (name) => (name === "href" ? "https://cit.manaba.jp/ct/report_file?id=1" : null),
+  };
+  const hashLink = {
+    textContent: "詳細",
+    dataset: {},
+    getAttribute: (name) => (name === "href" ? "#section" : null),
+  };
+  const jsLink = {
+    textContent: "開く",
+    dataset: {},
+    getAttribute: (name) => (name === "href" ? "javascript:void(0)" : null),
+  };
+
+  assert.equal(ManabaFileRenamer.isCandidateUploadedFileLink(validLink), true);
+  assert.equal(ManabaFileRenamer.isCandidateUploadedFileLink(hashLink), false);
+  assert.equal(ManabaFileRenamer.isCandidateUploadedFileLink(jsLink), false);
+});
+
+Deno.test("ManabaFileRenamer.findAnchorForFileInput: dropzoneやlabelやオーバーレイ親要素の外側をアンカーに選ぶ", () => {
+  const dropzoneNode = { tagName: "DIV" };
+  const inputInDropzone = {
+    closest: (sel) => (sel === ".dropzone" ? dropzoneNode : null),
+  };
+  assert.equal(ManabaFileRenamer.findAnchorForFileInput(inputInDropzone), dropzoneNode);
+
+  const labelNode = { tagName: "LABEL" };
+  const inputInLabel = {
+    closest: (sel) => (sel === "label" ? labelNode : null),
+  };
+  assert.equal(ManabaFileRenamer.findAnchorForFileInput(inputInLabel), labelNode);
+
+  const wrapperSpan = {
+    tagName: "SPAN",
+    querySelectorAll: () => [{}],
+  };
+  const hiddenInput = {
+    closest: () => null,
+    style: { opacity: "0", position: "absolute" },
+    parentElement: wrapperSpan,
+  };
+  assert.equal(ManabaFileRenamer.findAnchorForFileInput(hiddenInput), wrapperSpan);
+
+  const normalInput = {
+    closest: () => null,
+    style: { opacity: "1", position: "static" },
+    parentElement: { tagName: "FORM" },
+  };
+  assert.equal(ManabaFileRenamer.findAnchorForFileInput(normalInput), normalInput);
+});
+
+Deno.test("ManabaFileRenamer.findDeleteControlInRow: input[type=image]やimg付きリンクの削除ボタンも検出する", () => {
+  const imageDeleteBtn = {
+    textContent: "",
+    value: "",
+    alt: "",
+    dataset: {},
+    querySelector: () => null,
+    getAttribute: (name) => (name === "src" ? "/button_delete-ja.png" : null),
+  };
+  const previewBtn = {
+    textContent: "",
+    value: "",
+    alt: "",
+    dataset: {},
+    querySelector: () => null,
+    getAttribute: (name) => (name === "src" ? "/button_docx_preview-ja.png" : null),
+  };
+
+  const mockRow = {
+    querySelectorAll: () => [previewBtn, imageDeleteBtn],
+  };
+
+  const found = ManabaFileRenamer.findDeleteControlInRow(mockRow, ["削除", "delete", "remove"]);
+  assert.equal(found, imageDeleteBtn);
+});
