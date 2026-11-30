@@ -33,7 +33,7 @@ jobs:
       - name: Verify key2pdf submodule sync
         run: sh scripts/sync_key2pdf.sh --check
 
-      - name: Extract version and build store packages
+      - name: Extract version and build packages
         id: package
         run: |
           RAW_VERSION=$(jq -r '.version' source_code/manifest.json)
@@ -48,9 +48,8 @@ jobs:
           sh scripts/package.sh
 
           echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
-          echo "firefox_zip=dist/manaba_extension_firefox_v${VERSION_UNDERSCORE}.zip" >> "$GITHUB_OUTPUT"
-          echo "chromium_zip=dist/manaba_extension_chromium_v${VERSION_UNDERSCORE}.zip" >> "$GITHUB_OUTPUT"
-          echo "source_zip=dist/manaba_extension_source_v${VERSION_UNDERSCORE}.zip" >> "$GITHUB_OUTPUT"
+          echo "zip_file=dist/v${VERSION_UNDERSCORE}.zip" >> "$GITHUB_OUTPUT"
+          echo "xpi_name=v${VERSION_UNDERSCORE}.xpi" >> "$GITHUB_OUTPUT"
           echo "xpi_file=dist/v${VERSION_UNDERSCORE}.xpi" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release if not exists
@@ -58,14 +57,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ steps.package.outputs.tag_name }}"
-          FIREFOX_ZIP="${{ steps.package.outputs.firefox_zip }}"
-          CHROMIUM_ZIP="${{ steps.package.outputs.chromium_zip }}"
-          SOURCE_ZIP="${{ steps.package.outputs.source_zip }}"
+          ZIP_FILE="${{ steps.package.outputs.zip_file }}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists. Uploading assets..."
-            gh release upload "$TAG" "$FIREFOX_ZIP" "$CHROMIUM_ZIP" "$SOURCE_ZIP" --clobber
+            echo "Release $TAG already exists. Uploading ${ZIP_FILE}..."
+            gh release upload "$TAG" "$ZIP_FILE" --clobber
           else
-            gh release create "$TAG" "$FIREFOX_ZIP" "$CHROMIUM_ZIP" "$SOURCE_ZIP" \
+            gh release create "$TAG" "$ZIP_FILE" \
               --target "${{ github.sha }}" \
               --title "${TAG}" \
               --generate-notes
@@ -77,9 +74,16 @@ jobs:
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          TAG="${{ steps.package.outputs.tag_name }}"
+          XPI_NAME="${{ steps.package.outputs.xpi_name }}"
+          XPI_FILE="${{ steps.package.outputs.xpi_file }}"
           if [ -z "$AMO_JWT_ISSUER" ] || [ -z "$AMO_JWT_SECRET" ]; then
             echo "AMO_JWT_ISSUER / AMO_JWT_SECRET are not configured; skipping unlisted XPI signing."
             exit 0
           fi
+          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Fxq "$XPI_NAME"; then
+            echo "${XPI_NAME} already exists on release ${TAG}; skipping duplicate AMO signing."
+            exit 0
+          fi
           sh scripts/sign_xpi.sh
-          gh release upload "${{ steps.package.outputs.tag_name }}" "${{ steps.package.outputs.xpi_file }}" --clobber
+          gh release upload "$TAG" "$XPI_FILE" --clobber
