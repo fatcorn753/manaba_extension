@@ -151,6 +151,7 @@
           baseUrl,
           freshHiddenFields.length > 0 ? freshHiddenFields : initialHiddenFields,
           deleteSpec,
+          fileFieldName,
           DeadlineGuard.computeFetchTimeoutMs(beforeDeleteGuard.remainingMs),
         );
         if (!delOk) {
@@ -202,6 +203,7 @@
         baseUrl,
         fallbackHidden.length > 0 ? fallbackHidden : initialHiddenFields,
         deleteSpec,
+        fileFieldName,
         DeadlineGuard.computeFetchTimeoutMs(lastCheck.remainingMs),
       );
       if (!deleted) {
@@ -238,7 +240,14 @@
       }
     }
 
-    async #sendDeleteRequest(postUrl, baseUrl, hiddenFields, deleteSpec, timeoutMs) {
+    async #sendDeleteRequest(
+      postUrl,
+      baseUrl,
+      hiddenFields,
+      deleteSpec,
+      fileFieldName,
+      timeoutMs,
+    ) {
       if (deleteSpec.kind === "link" && deleteSpec.href) {
         const url = new URL(deleteSpec.href, baseUrl).href;
         const res = await this.#fetchWithTimeout(
@@ -251,10 +260,13 @@
       }
 
       const extra = [];
+      if (fileFieldName) {
+        extra.push([fileFieldName, new File([], ""), ""]);
+      }
       if (deleteSpec.kind === "image") {
+        // HTML <input type="image"> 送信仕様に合わせ .x/.y のみを送る
         extra.push([`${deleteSpec.name}.x`, "1"]);
         extra.push([`${deleteSpec.name}.y`, "1"]);
-        extra.push([deleteSpec.name, deleteSpec.value || "1"]);
       } else {
         extra.push([deleteSpec.name, deleteSpec.value || "1"]);
       }
@@ -266,7 +278,13 @@
         timeoutMs,
       );
       this.#updateClockOffset(res);
-      return res.ok;
+      if (!res.ok) return false;
+
+      const delHtml = await res.text();
+      if (deleteSpec.name && delHtml.includes(deleteSpec.name)) {
+        return false;
+      }
+      return true;
     }
 
     #evaluateDeadline(mode, deadlineMs, fileSizeBytes) {
