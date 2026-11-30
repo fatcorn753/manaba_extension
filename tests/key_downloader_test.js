@@ -208,3 +208,75 @@ Deno.test("ManabaKeyDownloader.preloadKeyLinks: ページ読み込み時に .key
     delete globalThis.chrome;
   }
 });
+
+Deno.test("ManabaKeyDownloader: content fetch が空配列を返した場合は background FETCH_KEY_BYTES へフォールバックする", async () => {
+  const configText = await Deno.readTextFile(
+    new URL("../source_code/config.json", import.meta.url),
+  );
+  const config = JSON.parse(configText);
+  const embeddedPdf = new TextEncoder().encode("%PDF-1.6\n%%EOF");
+  const keyBytes = await buildTestZip([
+    { name: "QuickLook/Preview.pdf", data: embeddedPdf, deflate: true },
+  ]);
+
+  let binary = "";
+  for (const b of keyBytes) binary += String.fromCharCode(b);
+  const base64Payload = btoa(binary);
+
+  const previewBtn = {
+    type: "",
+    className: "",
+    dataset: {},
+    textContent: "",
+    title: "",
+    addEventListener: () => {},
+  };
+  const anchor = {
+    href: "https://cit.manaba.jp/ct/page_1/sample.key?view=full",
+    textContent: "sample.key",
+    dataset: {},
+    getAttribute: (n) => (n === "href" ? "page_1/sample.key?view=full" : null),
+    insertAdjacentElement: () => {},
+  };
+  const mockDoc = {
+    body: { appendChild: () => {} },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    querySelectorAll: (sel) => (sel === "a[href]" ? [anchor] : []),
+    createElement: (
+      tag,
+    ) => (tag === "button" ? previewBtn : { dataset: {}, click: () => {}, remove: () => {} }),
+  };
+
+  let bgFetchCalled = false;
+  globalThis.chrome = {
+    runtime: {
+      sendMessage: (msg, cb) => {
+        if (msg?.type === "FETCH_KEY_BYTES") {
+          bgFetchCalled = true;
+          cb?.({ ok: true, bytesBase64: base64Payload });
+          return;
+        }
+        cb?.({ ok: true });
+      },
+      lastError: null,
+    },
+  };
+
+  try {
+    const downloader = new ManabaKeyDownloader(config, { showFormattedToast: () => {} }, {
+      documentRef: mockDoc,
+      locationRef: { href: "https://cit.manaba.jp/ct/page_1" },
+      // Firefox クロスコンパートメント XrayWrapper 相当で empty ArrayBuffer が返るケース
+      fetchImpl: () => Promise.resolve(new Response(new Uint8Array(0), { status: 200 })),
+    });
+    downloader.init({ alwaysConvertKeyToPdf: true });
+    await new Promise((r) => setTimeout(r, 20));
+
+    assert.equal(bgFetchCalled, true);
+    assert.equal(previewBtn.dataset.state, "ready");
+    assert.equal(previewBtn.textContent, "PDF表示");
+  } finally {
+    delete globalThis.chrome;
+  }
+});

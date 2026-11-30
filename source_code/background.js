@@ -128,6 +128,22 @@ class ManabaBackgroundService {
         }
         return { ok: true };
       }
+      case "FETCH_KEY_BYTES": {
+        const url = String(message.url || "");
+        if (!url) return { ok: false, reason: "missing_url" };
+        const response = await fetch(url, { credentials: "include" });
+        if (!response.ok) {
+          return { ok: false, reason: `bg_http_${response.status}` };
+        }
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (bytes.length === 0) {
+          return { ok: false, reason: "bg_empty_response" };
+        }
+        return {
+          ok: true,
+          bytesBase64: BrowserApi.bytesToBase64(bytes),
+        };
+      }
       case "CONVERT_KEY_BYTES": {
         const settings = await ConfigLoader.getSettings(config);
         const bytes = BrowserApi.base64ToBytes(message.bytesBase64 || "");
