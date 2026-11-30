@@ -10,29 +10,336 @@
     /**
      * @param {object} config
      * @param {object} uiManager
-     * @param {{ documentRef?: Document, fetchImpl?: typeof fetch }} [options]
+     * @param {{
+     *   documentRef?: Document,
+     *   locationRef?: Location,
+     *   fetchImpl?: typeof fetch,
+     *   previewManager?: object,
+     *   openWindow?: typeof window.open
+     * }} [options]
      */
     constructor(config, uiManager, options = {}) {
       this.config = config;
       this.ui = uiManager;
       this.doc = options.documentRef || globalThis.document;
+      this.loc = options.locationRef || globalThis.location;
       this.fetchImpl = options.fetchImpl || globalThis.fetch?.bind(globalThis);
+      this.previewManager = options.previewManager || null;
+      this.openWindow = options.openWindow || globalThis.open?.bind(globalThis);
       this.settings = { ...config.defaults };
       this.converter = new root.KeynoteConverter({ fetchImpl: this.fetchImpl });
+      this.conversionCache = new Map(); // normalizedUrl -> Promise<ConversionRecord>
+      this.resolvedCache = new Map(); // normalizedUrl -> ConversionRecord
+      this.preloadQueue = Promise.resolve();
+      this.observer = null;
+      this.scanTimer = null;
       this.boundClickHandler = (event) => this.#onDocumentClick(event);
     }
 
     init(settings) {
       this.settings = { ...this.config.defaults, ...settings };
       this.doc?.addEventListener("click", this.boundClickHandler, true);
+      if (this.settings.alwaysConvertKeyToPdf) {
+        this.preloadKeyLinks();
+        this.#startObserver();
+      }
     }
 
     updateSettings(settings) {
+      const prevEnabled = this.settings.alwaysConvertKeyToPdf;
       this.settings = { ...this.config.defaults, ...settings };
+      if (!this.settings.alwaysConvertKeyToPdf) {
+        this.#stopObserver();
+        this.removeInjectedPreviewButtons();
+      } else if (!prevEnabled) {
+        this.preloadKeyLinks();
+        this.#startObserver();
+      }
     }
 
     destroy() {
+      this.#stopObserver();
       this.doc?.removeEventListener("click", this.boundClickHandler, true);
+      this.removeInjectedPreviewButtons();
+      for (const record of this.resolvedCache.values()) {
+        if (record.blobUrl && typeof URL?.revokeObjectURL === "function") {
+          URL.revokeObjectURL(record.blobUrl);
+        }
+      }
+      this.resolvedCache.clear();
+      this.conversionCache.clear();
+    }
+
+    #startObserver() {
+      if (this.observer || typeof MutationObserver !== "function" || !this.doc?.body) return;
+      this.observer = new MutationObserver((mutations) => {
+        if (!this.settings.alwaysConvertKeyToPdf) return;
+        const hasExternal = mutations.some((m) =>
+          ManabaKeyDownloader.#hasExternalNodes(m.addedNodes)
+        );
+        if (!hasExternal) return;
+        if (this.scanTimer !== null) return;
+        this.scanTimer = globalThis.setTimeout(() => {
+          this.scanTimer = null;
+          if (this.settings.alwaysConvertKeyToPdf) {
+            this.preloadKeyLinks();
+          }
+        }, 150);
+      });
+      this.observer.observe(this.doc.body, { childList: true, subtree: true });
+    }
+
+    #stopObserver() {
+      if (this.scanTimer !== null) {
+        globalThis.clearTimeout(this.scanTimer);
+        this.scanTimer = null;
+      }
+      this.observer?.disconnect();
+      this.observer = null;
+    }
+
+    static #hasExternalNodes(nodeList) {
+      if (!nodeList || nodeList.length === 0) return false;
+      for (const node of nodeList) {
+        if (node?.nodeType !== 1) continue;
+        if (!node.dataset?.manabaExtAction && !node.dataset?.manabaExtDialog) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    removeInjectedPreviewButtons() {
+      this.doc?.querySelectorAll?.('[data-manaba-ext-action="preview"]').forEach((el) =>
+        el.remove()
+      );
+      this.doc?.querySelectorAll?.("[data-manaba-ext-key-preview-bound]").forEach((el) => {
+        delete el.dataset.manabaExtKeyPreviewBound;
+      });
+    }
+
+    /**
+     * ページ内の .key リンクを走査し、バックグラウンドで事前 PDF 変換してプレビューボタンを付与する
+     */
+    preloadKeyLinks() {
+      if (
+        !this.settings.alwaysConvertKeyToPdf || typeof this.doc?.querySelectorAll !== "function"
+      ) {
+        return;
+      }
+
+      const anchors = this.doc.querySelectorAll("a[href]");
+      const baseHref = this.loc?.href || "https://cit.manaba.jp/ct/";
+      const byUrl = new Map();
+
+      for (const anchor of anchors) {
+        if (anchor.dataset?.manabaExtBypass === "true") continue;
+        const filename = ManabaKeyDownloader.detectKeyFilename(anchor);
+        if (!filename) continue;
+
+        let normalizedUrl = "";
+        try {
+          normalizedUrl = new URL(anchor.getAttribute?.("href") || anchor.href, baseHref).href;
+        } catch {
+          continue;
+        }
+
+        const existing = byUrl.get(normalizedUrl);
+        const hasText = Boolean(String(anchor.textContent || "").trim());
+        if (!existing || (!existing.hasText && hasText)) {
+          byUrl.set(normalizedUrl, { anchor, filename, hasText });
+        }
+      }
+
+      for (const [url, entry] of byUrl.entries()) {
+        const { anchor, filename } = entry;
+        if (anchor.dataset?.manabaExtKeyPreviewBound === "true") continue;
+        if (anchor.dataset) anchor.dataset.manabaExtKeyPreviewBound = "true";
+
+        const previewBtn = this.#createPreviewButton();
+        if (typeof anchor.insertAdjacentElement === "function") {
+          anchor.insertAdjacentElement("afterend", previewBtn);
+        }
+
+        const conversionPromise = this.#enqueuePreload(url, filename);
+        previewBtn.addEventListener("click", () => {
+          this.#handlePreviewButtonClick(url, filename, previewBtn);
+        });
+
+        conversionPromise.then((record) => {
+          this.#syncPreviewButtonState(previewBtn, filename, record);
+          if (record.ok && anchor.dataset) {
+            anchor.dataset.manabaExtConvertedPdf = "true";
+          }
+        });
+      }
+
+      this.observer?.takeRecords?.();
+    }
+
+    #createPreviewButton() {
+      if (typeof this.ui?.createPreviewButton === "function") {
+        return this.ui.createPreviewButton();
+      }
+      const btn = this.doc.createElement("button");
+      btn.type = "button";
+      btn.className = "manaba-ext-preview-btn";
+      btn.dataset.manabaExtAction = "preview";
+      btn.dataset.state = "loading";
+      btn.textContent = this.config.ui.keyPreviewLoadingLabel || "PDF準備中…";
+      btn.title = this.config.ui.keyPreviewLoadingTitle || "";
+      return btn;
+    }
+
+    #syncPreviewButtonState(btn, sourceFilename, record) {
+      const pdfFilename = root.FilenameUtils.toPdfFilename(sourceFilename);
+      if (record.ok && record.blobUrl) {
+        btn.dataset.state = "ready";
+        btn.textContent = this.config.ui.keyPreviewReadyLabel || "PDF表示";
+        const titleTpl = this.config.ui.keyPreviewReadyTitle || "{filename}";
+        btn.title = titleTpl.replaceAll("{filename}", pdfFilename);
+      } else {
+        btn.dataset.state = "error";
+        btn.textContent = this.config.ui.keyPreviewFailedLabel || "PDF変換不可";
+        btn.title = this.config.ui.keyPreviewFailedTitle || "";
+      }
+    }
+
+    #openPdfPreviewWindow(url) {
+      if (typeof this.previewManager?.openPreviewWindow === "function") {
+        return this.previewManager.openPreviewWindow(url);
+      }
+      if (typeof this.openWindow === "function") {
+        return this.openWindow(
+          url,
+          `manaba_ext_key_preview_${Date.now()}`,
+          "toolbar=no,location=no,directories=no,status=no,menubar=no,scrollbars=yes,resizable=yes,width=1042,height=800",
+        );
+      }
+      return null;
+    }
+
+    #handlePreviewButtonClick(url, sourceFilename, btn) {
+      const resolved = this.resolvedCache.get(url);
+      if (resolved?.ok && resolved.blobUrl) {
+        this.#openPdfPreviewWindow(resolved.blobUrl);
+        return;
+      }
+
+      // 失敗後にクリックされた場合は再変換を試行
+      if (!resolved || !resolved.ok) {
+        if (resolved && !resolved.ok) {
+          this.conversionCache.delete(url);
+          this.resolvedCache.delete(url);
+          btn.dataset.state = "loading";
+          btn.textContent = this.config.ui.keyPreviewLoadingLabel || "PDF準備中…";
+        }
+      }
+
+      // ポップアップブロック回避のためユーザー操作内で同期的にウィンドウを確保
+      const pendingWin = this.#openPdfPreviewWindow("about:blank");
+      this.#getOrConvertKey(url, sourceFilename).then((record) => {
+        this.#syncPreviewButtonState(btn, sourceFilename, record);
+        if (record.ok && record.blobUrl) {
+          if (pendingWin && pendingWin.location) {
+            pendingWin.location.href = record.blobUrl;
+          } else {
+            this.#openPdfPreviewWindow(record.blobUrl);
+          }
+          return;
+        }
+        pendingWin?.close?.();
+        this.ui?.showFormattedToast?.(
+          this.config.ui.keyConvertUnsupportedNotice,
+          { filename: sourceFilename },
+          "warning",
+        );
+      }).catch(() => {
+        pendingWin?.close?.();
+      });
+    }
+
+    #enqueuePreload(url, sourceFilename) {
+      if (this.conversionCache.has(url)) {
+        return this.conversionCache.get(url);
+      }
+      let resolvePromise;
+      const entryPromise = new Promise((resolve) => {
+        resolvePromise = resolve;
+      });
+      this.conversionCache.set(url, entryPromise);
+
+      this.preloadQueue = this.preloadQueue.then(async () => {
+        const record = await this.#performFetchAndConvert(url, sourceFilename);
+        this.resolvedCache.set(url, record);
+        resolvePromise(record);
+      }).catch((err) => {
+        const failRecord = {
+          ok: false,
+          reason: err instanceof Error ? err.message : String(err),
+        };
+        this.resolvedCache.set(url, failRecord);
+        resolvePromise(failRecord);
+      });
+
+      return entryPromise;
+    }
+
+    #getOrConvertKey(url, sourceFilename) {
+      if (this.conversionCache.has(url)) {
+        return this.conversionCache.get(url);
+      }
+      const promise = this.#performFetchAndConvert(url, sourceFilename).then((record) => {
+        this.resolvedCache.set(url, record);
+        return record;
+      });
+      this.conversionCache.set(url, promise);
+      return promise;
+    }
+
+    async #performFetchAndConvert(url, sourceFilename) {
+      const response = await this.fetchImpl(url, { credentials: "include" });
+      if (!response.ok) {
+        return { ok: false, reason: `HTTP ${response.status}` };
+      }
+      const keyBytes = new Uint8Array(await response.arrayBuffer());
+
+      // Stage 1: ローカル ZIP 抽出 or 内蔵 .iwa レンダラを優先実行（外部送信なし）
+      let result = await this.converter.convert(keyBytes, {
+        filename: sourceFilename,
+        converterEndpointUrl: "",
+      });
+
+      // Stage 2: 外部/ローカル変換エンドポイントが設定されていれば background 経由で高忠実度変換
+      if (this.settings.converterEndpointUrl && result.source !== "embedded-preview") {
+        const bgResult = await root.BrowserApi.sendMessage({
+          type: "CONVERT_KEY_BYTES",
+          filename: sourceFilename,
+          bytesBase64: root.BrowserApi.bytesToBase64(keyBytes),
+        }).catch(() => null);
+        if (bgResult?.ok && bgResult.pdfBase64) {
+          result = {
+            ok: true,
+            source: bgResult.source || "endpoint",
+            pdfBytes: root.BrowserApi.base64ToBytes(bgResult.pdfBase64),
+          };
+        }
+      }
+
+      if (result.ok && result.pdfBytes) {
+        const blobUrl = typeof URL?.createObjectURL === "function"
+          ? URL.createObjectURL(new Blob([result.pdfBytes], { type: "application/pdf" }))
+          : "";
+        return {
+          ok: true,
+          pdfBytes: result.pdfBytes,
+          blobUrl,
+          source: result.source,
+          pdfFilename: root.FilenameUtils.toPdfFilename(sourceFilename),
+        };
+      }
+
+      return { ok: false, reason: result.reason };
     }
 
     /**
@@ -81,17 +388,27 @@
     }
 
     /**
-     * .key を取得しローカル/設定済みエンドポイントで PDF 化して保存する
+     * .key を取得（または事前変換キャッシュを再利用）して PDF として保存する
      * @param {string} url
      * @param {string} sourceFilename
      */
     async downloadAndConvert(url, sourceFilename) {
       const pdfFilename = root.FilenameUtils.toPdfFilename(sourceFilename);
-      this.ui.showFormattedToast(
-        this.config.ui.keyConvertingNotice,
-        { filename: sourceFilename },
-        "info",
-      );
+      const baseHref = this.loc?.href || "https://cit.manaba.jp/ct/";
+      let normalizedUrl = url;
+      try {
+        normalizedUrl = new URL(url, baseHref).href;
+      } catch {
+        // keep original url
+      }
+
+      if (!this.resolvedCache.get(normalizedUrl)?.ok) {
+        this.ui.showFormattedToast(
+          this.config.ui.keyConvertingNotice,
+          { filename: sourceFilename },
+          "info",
+        );
+      }
 
       // バックグラウンド側の重複インターセプトを抑制
       await root.BrowserApi.sendMessage({
@@ -99,33 +416,7 @@
         url,
       }).catch(() => {});
 
-      const response = await this.fetchImpl(url, { credentials: "include" });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      const keyBytes = new Uint8Array(await response.arrayBuffer());
-
-      // Stage 1: コンテンツ内でローカル ZIP 抽出 or 内蔵 .iwa レンダラを優先実行（外部送信なし）
-      let result = await this.converter.convert(keyBytes, {
-        filename: sourceFilename,
-        converterEndpointUrl: "",
-      });
-
-      // Stage 2: 外部/ローカル変換エンドポイントが設定されていれば CORS 回避のため background 経由で変換
-      if (this.settings.converterEndpointUrl && result.source !== "embedded-preview") {
-        const bgResult = await root.BrowserApi.sendMessage({
-          type: "CONVERT_KEY_BYTES",
-          filename: sourceFilename,
-          bytesBase64: root.BrowserApi.bytesToBase64(keyBytes),
-        });
-        if (bgResult?.ok && bgResult.pdfBase64) {
-          result = {
-            ok: true,
-            source: bgResult.source || "endpoint",
-            pdfBytes: root.BrowserApi.base64ToBytes(bgResult.pdfBase64),
-          };
-        }
-      }
+      const result = await this.#getOrConvertKey(normalizedUrl, sourceFilename);
 
       if (result.ok && result.pdfBytes) {
         this.#triggerBlobDownload(result.pdfBytes, pdfFilename, "application/pdf");
