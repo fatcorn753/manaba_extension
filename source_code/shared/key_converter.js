@@ -48,10 +48,11 @@
     /**
      * .key バイト列を PDF へ変換する
      * 1. ローカル ZIP 解析による QuickLook/Preview.pdf 抽出
-     * 2. 任意設定の変換サーバー（ローカルまたは Cloudflare 等）へのフォールバック
+     * 2. 任意設定の変換サーバー（ローカルまたは Cloudflare 等）
+     * 3. 拡張機能内蔵の純 JS .iwa レンダラによるブラウザ内 PDF 化（サーバー不要）
      * @param {Uint8Array} keyBytes
      * @param {{ filename?: string, converterEndpointUrl?: string }} [options]
-     * @returns {Promise<{ ok: boolean, pdfBytes?: Uint8Array, source?: string, reason?: string }>}
+     * @returns {Promise<{ ok: boolean, pdfBytes?: Uint8Array, source?: string, pageCount?: number, reason?: string }>}
      */
     async convert(keyBytes, options = {}) {
       if (!(keyBytes instanceof Uint8Array) || keyBytes.length === 0) {
@@ -71,18 +72,56 @@
 
       // Stage 2: 任意設定されたローカル/Cloudflare 変換サーバーへ送信
       const endpointUrl = String(options.converterEndpointUrl || "").trim();
-      if (endpointUrl && KeynoteConverter.isValidEndpointUrl(endpointUrl)) {
-        return await this.#tryConvertViaEndpoint(
+      const endpointResult = endpointUrl && KeynoteConverter.isValidEndpointUrl(endpointUrl)
+        ? await this.#tryConvertViaEndpoint(
           keyBytes,
           options.filename || "presentation.key",
           endpointUrl,
-        );
+        )
+        : null;
+      if (endpointResult?.ok) {
+        return endpointResult;
+      }
+
+      // Stage 3: 拡張機能内蔵の純 JS .iwa レンダラでブラウザ内 PDF 変換（サーバー不要）
+      const iworkResult = await this.#tryRenderIworkPdf(keyBytes);
+      if (iworkResult.ok) {
+        return iworkResult;
       }
 
       return {
         ok: false,
-        reason: embeddedResult.reason || "embedded_preview_not_found",
+        reason: endpointResult?.reason ||
+          (iworkResult.reason && iworkResult.reason !== "iwork_renderer_unavailable"
+            ? iworkResult.reason
+            : embeddedResult.reason) ||
+          "embedded_preview_not_found",
       };
+    }
+
+    async #tryRenderIworkPdf(keyBytes) {
+      const IworkPdfRenderer = root.IworkPdfRenderer;
+      if (!IworkPdfRenderer?.renderKeyToPdf) {
+        return { ok: false, reason: "iwork_renderer_unavailable" };
+      }
+
+      try {
+        const rendered = await IworkPdfRenderer.renderKeyToPdf(keyBytes);
+        if (!rendered?.ok || !KeynoteConverter.isValidPdfBytes(rendered.pdfBytes)) {
+          return { ok: false, reason: rendered?.reason || "iwork_render_failed" };
+        }
+        return {
+          ok: true,
+          pdfBytes: rendered.pdfBytes,
+          source: "iwork-renderer",
+          pageCount: rendered.pageCount,
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          reason: `iwork_render_error:${err instanceof Error ? err.message : String(err)}`,
+        };
+      }
     }
 
     async #tryExtractEmbeddedPdf(keyBytes) {

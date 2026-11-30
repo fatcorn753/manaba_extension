@@ -1,8 +1,11 @@
 // background.js — Service Worker / Background Script（設定初期化・.key 変換ブリッジ・ダウンロード監視）
 
+import "./vendor/iwork_parser.js";
 import "./shared/browser_api.js";
 import "./shared/filename_utils.js";
 import "./shared/zip_reader.js";
+import "./shared/pdf_builder.js";
+import "./shared/iwork_pdf_renderer.js";
 import "./shared/key_converter.js";
 import "./shared/config_loader.js";
 

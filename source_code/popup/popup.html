@@ -29,7 +29,7 @@
             <input type="checkbox" name="alwaysConvertKeyToPdf">
             <span>
               <strong>常に .key を .pdf に変換して保存</strong>
-              <small>manaba から .key をダウンロードする際、ローカルで PDF 化して保存します</small>
+              <small>サーバー不要で拡張機能内（Windows/Mac対応）にて .key を PDF 化して保存します</small>
             </span>
           </label>
 
@@ -37,25 +37,25 @@
             <input type="checkbox" name="keepOriginalKeyOnFail">
             <span>
               <strong>PDF 変換できない場合は元の .key を保存</strong>
-              <small>内蔵プレビュー PDF が無く変換サーバーも未設定の場合にフォールバック保存します</small>
+              <small>万一解析に失敗した場合に元の .key ファイルをフォールバック保存します</small>
             </span>
           </label>
         </fieldset>
 
         <fieldset class="setting-group">
-          <legend>外部 / ローカル変換サーバー（任意）</legend>
+          <legend>外部 / ローカル変換サーバー（完全任意）</legend>
           <label class="url-field">
             <span>変換エンドポイント URL</span>
             <input
               type="url"
               name="converterEndpointUrl"
-              placeholder="http://localhost:8787/convert"
+              placeholder="http://127.0.0.1:8787/convert"
               autocomplete="off"
               spellcheck="false"
             >
             <small>
-              未入力時はブラウザ内ローカル解析（QuickLook/Preview.pdf 抽出）のみで動作します。
-              内蔵 PDF が無い .key も変換したい場合にローカルサーバーや Cloudflare Workers 等の URL を指定できます。
+              未入力のままでも拡張機能単体で .key → .pdf 変換が動作します。
+              Apple Keynote 実機そのままのフォント・レイアウト再現を優先したい場合のみ設定してください。
             </small>
           </label>
           <menu class="form-actions">

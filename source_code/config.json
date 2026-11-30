@@ -83,6 +83,7 @@
     "renameFailedNotice": "ファイル名の変更に失敗しました: {reason}",
     "keyConvertingNotice": "{filename} を PDF に変換しています…",
     "keyConvertedEmbeddedNotice": "{filename} をローカルで PDF 化しました。",
+    "keyConvertedIworkNotice": "{filename} を拡張機能内で PDF 変換しました。",
     "keyConvertedEndpointNotice": "{filename} を変換サーバー経由で PDF 化しました。",
     "keyConvertUnsupportedNotice": "{filename} には内蔵プレビュー PDF が含まれていません（設定で外部/ローカル変換サーバーURLを指定できます）。",
     "keyFallbackDownloadNotice": "PDF 変換できないため元の .key ファイルを保存します: {filename}"
