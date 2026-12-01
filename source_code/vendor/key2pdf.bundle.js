@@ -1804,16 +1804,13 @@ globalThis.ManabaExtIworkParser=ManabaExtIworkParser;
             : null;
 
           // 自動サイズテキストボックス (geomW===0 / geomH===0) の実際の左上座標を計算
+          // Keynote GeometryArchive.position.y は常にボックス上端を基準とするため Y 方向は減算しない
           let resolvedX = pos.x;
-          let resolvedY = pos.y;
+          const resolvedY = pos.y;
           if (richText) {
             if (geomW === 0 && natW > 0) {
               if (richText.align === "center") resolvedX = pos.x - natW / 2;
               else if (richText.align === "right") resolvedX = pos.x - natW;
-            }
-            if (geomH === 0 && natH > 0) {
-              if (effectiveVerticalAlign === "middle") resolvedY = pos.y - natH / 2;
-              else if (effectiveVerticalAlign === "bottom") resolvedY = pos.y - natH;
             }
             itemBoundsById.set(drawableId, {
               x: resolvedX,
@@ -3070,18 +3067,13 @@ globalThis.ManabaExtIworkParser=ManabaExtIworkParser;
       ? block.x
       : boxLeft;
 
+    const boxRefH = hasExplicitHeight ? rawH : (Number(block.naturalHeight) || 0);
+    const contentH = Math.max(0, boxRefH - pad.top - pad.bottom);
     let startY = boxTop + pad.top;
-    if (hasExplicitHeight) {
-      const contentH = Math.max(0, rawH - pad.top - pad.bottom);
-      if (block.verticalAlign === "middle") {
-        startY = boxTop + pad.top + Math.max(0, (contentH - inkHeight) / 2) - inkTopOffset;
-      } else if (block.verticalAlign === "bottom") {
-        startY = boxTop + pad.top + Math.max(0, contentH - inkBottom);
-      }
-    } else if (block.verticalAlign === "middle") {
-      startY = block.y - inkHeight / 2 - inkTopOffset;
+    if (block.verticalAlign === "middle") {
+      startY = boxTop + pad.top + Math.max(0, (contentH - inkHeight) / 2) - inkTopOffset;
     } else if (block.verticalAlign === "bottom") {
-      startY = block.y - pad.bottom - inkBottom;
+      startY = boxTop + pad.top + Math.max(0, contentH - inkBottom);
     }
 
     ctx.save();
@@ -3103,16 +3095,14 @@ globalThis.ManabaExtIworkParser=ManabaExtIworkParser;
     if (block.boxShapeStyle) {
       const bs = block.boxShapeStyle;
       const boxW = isAutoWidthBox ? effectiveW : rawW;
-      const boxH = Number(block.geomHeight) === 0
-        ? inkHeight + pad.top + pad.bottom
-        : Math.max(Number(block.naturalHeight) || 0, inkHeight + pad.top + pad.bottom);
-      const shapeTop = !hasExplicitHeight && block.verticalAlign === "middle"
-        ? block.y - boxH / 2
-        : !hasExplicitHeight && block.verticalAlign === "bottom"
-        ? block.y - boxH
-        : startY - pad.top;
-      if (bs.fillColor) {
-        ctx.fillStyle = bs.fillColor;
+      const boxH = Math.max(
+        Number(block.naturalHeight) || 0,
+        (startY - boxTop) + inkBottom + pad.bottom,
+      );
+      const shapeTop = boxTop;
+      const boxFill = buildCanvasFillStyle(ctx, bs, effectiveLeft, shapeTop, boxW, boxH);
+      if (boxFill) {
+        ctx.fillStyle = boxFill;
         ctx.fillRect(effectiveLeft, shapeTop, boxW, boxH);
       }
       if (Number(bs.strokeWidth) > 0 && bs.strokeColor) {
