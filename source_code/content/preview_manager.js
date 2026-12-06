@@ -21,26 +21,292 @@
      */
     constructor(config, options = {}) {
       this.config = config;
+      this.ui = options.uiManager || null;
       this.doc = options.documentRef || globalThis.document;
       this.loc = options.locationRef || globalThis.location;
       this.openWindow = options.openWindow || globalThis.open?.bind(globalThis);
       this.windowFeatures = options.windowFeatures || DEFAULT_WINDOW_FEATURES;
       this.enabled = true;
+      this.pdfPreviewEnabled = true;
       this.windowSeq = 0;
+      this.observer = null;
+      this.scanTimer = null;
       this.boundClickHandler = (event) => this.#onDocumentClick(event);
     }
 
-    init(settings) {
+    init(settings = {}) {
       this.enabled = Boolean(settings.multiPreviewEnabled ?? true);
+      this.pdfPreviewEnabled = Boolean(settings.pdfPreviewEnabled ?? true);
       this.doc?.addEventListener?.("click", this.boundClickHandler, true);
+      if (this.pdfPreviewEnabled) {
+        this.injectPdfPreviewButtons();
+        this.#startObserver();
+      }
     }
 
-    updateSettings(settings) {
+    updateSettings(settings = {}) {
+      const prevPdfEnabled = this.pdfPreviewEnabled;
       this.enabled = Boolean(settings.multiPreviewEnabled ?? true);
+      this.pdfPreviewEnabled = Boolean(settings.pdfPreviewEnabled ?? true);
+      if (!this.pdfPreviewEnabled) {
+        this.#stopObserver();
+        this.removeInjectedPdfPreviewButtons();
+      } else if (!prevPdfEnabled) {
+        this.injectPdfPreviewButtons();
+        this.#startObserver();
+      }
     }
 
     destroy() {
+      this.#stopObserver();
       this.doc?.removeEventListener?.("click", this.boundClickHandler, true);
+      this.removeInjectedPdfPreviewButtons();
+    }
+
+    #startObserver() {
+      if (this.observer || typeof MutationObserver !== "function" || !this.doc?.body) return;
+      this.observer = new MutationObserver((mutations) => {
+        if (!this.pdfPreviewEnabled) return;
+        const hasExternal = mutations.some((m) =>
+          ManabaPreviewManager.#hasExternalNodes(m.addedNodes)
+        );
+        if (!hasExternal) return;
+        if (this.scanTimer !== null) return;
+        this.scanTimer = globalThis.setTimeout(() => {
+          this.scanTimer = null;
+          if (this.pdfPreviewEnabled) {
+            this.injectPdfPreviewButtons();
+          }
+        }, 150);
+      });
+      this.observer.observe(this.doc.body, { childList: true, subtree: true });
+    }
+
+    #stopObserver() {
+      if (this.scanTimer !== null) {
+        globalThis.clearTimeout(this.scanTimer);
+        this.scanTimer = null;
+      }
+      this.observer?.disconnect();
+      this.observer = null;
+    }
+
+    static #hasExternalNodes(nodeList) {
+      if (!nodeList || nodeList.length === 0) return false;
+      for (const node of nodeList) {
+        if (node?.nodeType !== 1) continue;
+        if (!node.dataset?.manabaExtAction && !node.dataset?.manabaExtDialog) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    removeInjectedPdfPreviewButtons() {
+      this.doc?.querySelectorAll?.(
+        '[data-manaba-ext-action="preview"][data-manaba-ext-preview-kind="pdf"]',
+      ).forEach((el) => el.remove());
+      this.doc?.querySelectorAll?.("[data-manaba-ext-pdf-preview-bound]").forEach((el) => {
+        delete el.dataset.manabaExtPdfPreviewBound;
+      });
+    }
+
+    /**
+     * プレビューボタンが無いコースニュース等の PDF 添付リンク横に「PDF表示」ボタンを注入する
+     */
+    injectPdfPreviewButtons() {
+      if (!this.pdfPreviewEnabled || typeof this.doc?.querySelectorAll !== "function") {
+        return;
+      }
+
+      const anchors = this.doc.querySelectorAll("a[href]");
+      const baseHref = this.loc?.href || "https://cit.manaba.jp/ct/";
+      const byUrl = new Map();
+
+      for (const anchor of anchors) {
+        const resolved = ManabaPreviewManager.resolvePdfAttachment(anchor, baseHref);
+        if (!resolved) continue;
+
+        const existing = byUrl.get(resolved.normalizedUrl);
+        const hasText = Boolean(String(anchor.textContent || "").trim());
+        if (!existing || (!existing.hasText && hasText)) {
+          byUrl.set(resolved.normalizedUrl, { anchor, hasText, ...resolved });
+        }
+      }
+
+      for (const entry of byUrl.values()) {
+        const { anchor, previewUrl, filename } = entry;
+        if (anchor.dataset?.manabaExtPdfPreviewBound === "true") continue;
+        if (ManabaPreviewManager.hasExistingPreviewControl(anchor, baseHref)) continue;
+
+        if (anchor.dataset) anchor.dataset.manabaExtPdfPreviewBound = "true";
+
+        const previewBtn = this.#createPdfPreviewButton(filename);
+        previewBtn.addEventListener("click", (event) => {
+          event?.preventDefault?.();
+          event?.stopPropagation?.();
+          this.openPreviewWindow(previewUrl);
+        });
+
+        const inlineContainer = anchor.closest?.(".inlineattachment");
+        const descBox = anchor.closest?.(".file")
+          ? inlineContainer?.querySelector?.(".inlineaf-description")
+          : null;
+        if (descBox && typeof descBox.appendChild === "function") {
+          descBox.appendChild(previewBtn);
+        } else if (typeof anchor.insertAdjacentElement === "function") {
+          anchor.insertAdjacentElement("afterend", previewBtn);
+        }
+      }
+
+      this.observer?.takeRecords?.();
+    }
+
+    #createPdfPreviewButton(filename) {
+      const label = this.config?.ui?.pdfPreviewLabel || "PDF表示";
+      const titleTpl = this.config?.ui?.pdfPreviewTitle ||
+        "{filename} をプレビュー表示（クリックで別ウィンドウを開きます）";
+      const title = titleTpl.replaceAll("{filename}", filename);
+
+      const btn = typeof this.ui?.createPreviewButton === "function"
+        ? this.ui.createPreviewButton(label, title)
+        : this.doc.createElement("button");
+
+      btn.type = "button";
+      btn.className = "manaba-ext-preview-btn";
+      btn.dataset.manabaExtAction = "preview";
+      btn.dataset.manabaExtPreviewKind = "pdf";
+      btn.dataset.state = "ready";
+      btn.textContent = label;
+      btn.title = title;
+      return btn;
+    }
+
+    /**
+     * manaba 内のプレビュー可能な PDF 添付リンクかどうか判定し、プレビュー URL 等を返す
+     * @param {Element | null} anchor
+     * @param {string} pageUrl
+     * @returns {{ normalizedUrl: string, previewUrl: string, filename: string } | null}
+     */
+    static resolvePdfAttachment(anchor, pageUrl) {
+      if (
+        !anchor || anchor.dataset?.manabaExtBypass === "true" || anchor.dataset?.manabaExtAction
+      ) {
+        return null;
+      }
+
+      const rawHref = String(anchor.getAttribute?.("href") || anchor.href || "").trim();
+      if (
+        !rawHref || rawHref.startsWith("#") || /^(?:javascript|mailto|blob|data):/i.test(rawHref)
+      ) {
+        return null;
+      }
+
+      const baseHref = pageUrl || "https://cit.manaba.jp/ct/";
+      let parsedUrl;
+      let parsedPage;
+      try {
+        parsedUrl = new URL(rawHref, baseHref);
+        parsedPage = new URL(baseHref);
+      } catch {
+        return null;
+      }
+
+      if (!/^https?:$/i.test(parsedUrl.protocol)) return null;
+      if (parsedUrl.origin !== parsedPage.origin) return null;
+
+      const inlineAttachment = anchor.closest?.(".inlineattachment");
+      const inInlineAttachment = Boolean(inlineAttachment);
+      const inInlinePdfAttachment = Boolean(anchor.closest?.(".inlineattachment.cst-pdf"));
+      const inNewsOrAttachmentArea = Boolean(
+        anchor.closest?.(".msg-text, .msg-body, .groupnews-msg, .attachments, .pageattachments"),
+      );
+      const isNewsPage = /_news(?:list)?(?:_|$)/i.test(parsedPage.pathname);
+
+      if (!inInlineAttachment && !inNewsOrAttachmentArea && !isNewsPage) {
+        return null;
+      }
+      if (!inInlineAttachment && anchor.closest?.("table.stdlist-report, .report-form")) {
+        return null;
+      }
+
+      const hasPdfExtension = (val) => {
+        if (root.FilenameUtils?.isPdfFileNameOrUrl) {
+          return root.FilenameUtils.isPdfFileNameOrUrl(val);
+        }
+        const clean = String(val || "").trim().split(/[?#]/)[0];
+        return /\.pdf$/i.test(clean);
+      };
+
+      const pathname = parsedUrl.pathname || "";
+      const pathExtMatch = pathname.match(/\.([a-z0-9]{1,10})$/i);
+      if (pathExtMatch && pathExtMatch[1].toLowerCase() !== "pdf") {
+        return null;
+      }
+
+      const isPdfByUrl = hasPdfExtension(pathname);
+      const downloadAttr = String(anchor.getAttribute?.("download") || "").trim();
+      const linkText = String(anchor.textContent || "").trim();
+      const isPdfByDownload = hasPdfExtension(downloadAttr);
+      const isPdfByText = hasPdfExtension(linkText);
+
+      if (!inInlinePdfAttachment && !isPdfByUrl && !isPdfByDownload && !isPdfByText) {
+        return null;
+      }
+
+      // コースニュース等では ?view=full または manaba 添付パス (例: /ct/..._<id>/...pdf) が使われる
+      const isManabaAttachmentUrl = inInlineAttachment ||
+        parsedUrl.searchParams.get("view") === "full" ||
+        /\/ct\/[^/]+_\d+\//i.test(pathname);
+      if (!isManabaAttachmentUrl) {
+        return null;
+      }
+
+      const previewUrlObj = new URL(parsedUrl.href);
+      previewUrlObj.searchParams.set("view", "browserpreview");
+
+      const urlFilename = root.FilenameUtils?.extractFilenameFromUrl?.(parsedUrl.href) ||
+        (() => {
+          try {
+            return decodeURIComponent(pathname.split("/").filter(Boolean).pop() || "");
+          } catch {
+            return pathname.split("/").filter(Boolean).pop() || "";
+          }
+        })();
+
+      return {
+        normalizedUrl: parsedUrl.href,
+        previewUrl: previewUrlObj.href,
+        filename: downloadAttr || urlFilename || "document.pdf",
+      };
+    }
+
+    /**
+     * 同一添付ブロック内に manaba 標準または拡張機能注入済みのプレビューコントロールがあるか確認する
+     * @param {Element | null} anchor
+     * @param {string} pageUrl
+     * @returns {boolean}
+     */
+    static hasExistingPreviewControl(anchor, pageUrl) {
+      const container = anchor?.closest?.(".inlineattachment, .inlineaf-description") ||
+        anchor?.closest?.("li, td, dd, p");
+      if (!container || typeof container.querySelectorAll !== "function") {
+        return false;
+      }
+
+      if (container.querySelector?.('[data-manaba-ext-action="preview"]')) {
+        return true;
+      }
+
+      const controls = container.querySelectorAll(
+        'input[type="image"], button, a[href], input[type="button"]',
+      );
+      for (const ctrl of controls) {
+        if (ManabaPreviewManager.resolvePreviewUrl(ctrl, pageUrl)) {
+          return true;
+        }
+      }
+      return false;
     }
 
     /**

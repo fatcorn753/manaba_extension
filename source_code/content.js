@@ -26,7 +26,7 @@
       await this.renamer.init(settings);
 
       this.previewManager = root.ManabaPreviewManager
-        ? new root.ManabaPreviewManager(this.config)
+        ? new root.ManabaPreviewManager(this.config, { uiManager: this.ui })
         : null;
       this.previewManager?.init(settings);
 
