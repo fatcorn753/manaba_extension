@@ -87,15 +87,37 @@
     }
 
     /**
+     * パスや URL 文字列が指定拡張子で終わるか判定する
+     * @param {string} value
+     * @param {string} extension
+     * @returns {boolean}
+     */
+    static hasExtensionInNameOrUrl(value, extension) {
+      const text = String(value || "").trim();
+      if (!text) return false;
+      const ext = String(extension || "").trim().replace(/^\./, "");
+      if (!ext) return false;
+      const withoutQuery = text.split(/[?#]/)[0];
+      const escaped = ext.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return new RegExp(`\\.${escaped}$`, "i").test(withoutQuery);
+    }
+
+    /**
      * パスや URL 文字列から .key ファイルかどうか判定する
      * @param {string} value
      * @returns {boolean}
      */
     static isKeyFileNameOrUrl(value) {
-      const text = String(value || "").trim();
-      if (!text) return false;
-      const withoutQuery = text.split(/[?#]/)[0];
-      return /\.key$/i.test(withoutQuery);
+      return FilenameUtils.hasExtensionInNameOrUrl(value, "key");
+    }
+
+    /**
+     * パスや URL 文字列から .pdf ファイルかどうか判定する
+     * @param {string} value
+     * @returns {boolean}
+     */
+    static isPdfFileNameOrUrl(value) {
+      return FilenameUtils.hasExtensionInNameOrUrl(value, "pdf");
     }
 
     /**
