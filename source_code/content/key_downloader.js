@@ -39,16 +39,16 @@
     init(settings) {
       this.settings = { ...this.config.defaults, ...settings };
       this.doc?.addEventListener("click", this.boundClickHandler, true);
-      if (this.settings.alwaysConvertKeyToPdf) {
+      if (this.#isAnyConversionEnabled()) {
         this.preloadKeyLinks();
         this.#startObserver();
       }
     }
 
     updateSettings(settings) {
-      const prevEnabled = this.settings.alwaysConvertKeyToPdf;
+      const prevEnabled = this.#isAnyConversionEnabled();
       this.settings = { ...this.config.defaults, ...settings };
-      if (!this.settings.alwaysConvertKeyToPdf) {
+      if (!this.#isAnyConversionEnabled()) {
         this.#stopObserver();
         this.removeInjectedPreviewButtons();
       } else if (!prevEnabled) {
@@ -73,7 +73,7 @@
     #startObserver() {
       if (this.observer || typeof MutationObserver !== "function" || !this.doc?.body) return;
       this.observer = new MutationObserver((mutations) => {
-        if (!this.settings.alwaysConvertKeyToPdf) return;
+        if (!this.#isAnyConversionEnabled()) return;
         const hasExternal = mutations.some((m) =>
           ManabaKeyDownloader.#hasExternalNodes(m.addedNodes)
         );
@@ -81,7 +81,7 @@
         if (this.scanTimer !== null) return;
         this.scanTimer = globalThis.setTimeout(() => {
           this.scanTimer = null;
-          if (this.settings.alwaysConvertKeyToPdf) {
+          if (this.#isAnyConversionEnabled()) {
             this.preloadKeyLinks();
           }
         }, 150);
@@ -122,9 +122,7 @@
      * ページ内の .key リンクを走査し、バックグラウンドで事前 PDF 変換してプレビューボタンを付与する
      */
     preloadKeyLinks() {
-      if (
-        !this.settings.alwaysConvertKeyToPdf || typeof this.doc?.querySelectorAll !== "function"
-      ) {
+      if (!this.#isAnyConversionEnabled() || typeof this.doc?.querySelectorAll !== "function") {
         return;
       }
 
@@ -427,14 +425,20 @@
       return "";
     }
 
-    /** .pptx は convertPptxToPdf 設定が有効なときだけ変換対象にする (未設定は有効扱い) */
+    /** 拡張子ごとの変換 ON/OFF: .pptx は convertPptxToPdf、それ以外 (.key) は alwaysConvertKeyToPdf */
     #isConversionEnabledFor(filename) {
-      if (!root.FilenameUtils.hasExtensionInNameOrUrl(filename, "pptx")) return true;
-      return this.settings.convertPptxToPdf ?? true;
+      if (root.FilenameUtils.hasExtensionInNameOrUrl(filename, "pptx")) {
+        return this.settings.convertPptxToPdf ?? true;
+      }
+      return Boolean(this.settings.alwaysConvertKeyToPdf);
+    }
+
+    #isAnyConversionEnabled() {
+      return Boolean(this.settings.alwaysConvertKeyToPdf) ||
+        (this.settings.convertPptxToPdf ?? true);
     }
 
     #onDocumentClick(event) {
-      if (!this.settings.alwaysConvertKeyToPdf) return;
       if (event.defaultPrevented || event.button !== 0) return;
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 

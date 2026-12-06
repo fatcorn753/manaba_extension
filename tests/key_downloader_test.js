@@ -307,3 +307,53 @@ Deno.test("ManabaKeyDownloader.removeInjectedPreviewButtons: PDF プレビュー
   assert.equal(keyBtnRemoved, true);
   assert.equal(queriedSelector.includes(':not([data-manaba-ext-preview-kind="pdf"])'), true);
 });
+
+Deno.test("ManabaKeyDownloader: .key と .pptx の変換 ON/OFF は拡張子ごとに独立して効く", async () => {
+  const config = JSON.parse(
+    await Deno.readTextFile(new URL("../source_code/config.json", import.meta.url)),
+  );
+  const run = async (settings, filename) => {
+    let clickHandler = null;
+    const anchor = {
+      href: `https://cit.manaba.jp/ct/page_1/${filename}`,
+      textContent: filename,
+      dataset: {},
+      getAttribute: () => null,
+    };
+    const doc = {
+      body: {},
+      addEventListener: (type, fn) => {
+        if (type === "click") clickHandler = fn;
+      },
+      removeEventListener: () => {},
+      querySelectorAll: () => [],
+    };
+    const downloader = new ManabaKeyDownloader(config, { showFormattedToast: () => {} }, {
+      documentRef: doc,
+      locationRef: { href: "https://cit.manaba.jp/ct/page_1" },
+      fetchImpl: () => Promise.reject(new Error("offline")),
+    });
+    downloader.init(settings);
+    let prevented = false;
+    clickHandler({
+      defaultPrevented: false,
+      button: 0,
+      target: { closest: () => anchor },
+      preventDefault: () => {
+        prevented = true;
+      },
+      stopPropagation: () => {},
+    });
+    await new Promise((r) => setTimeout(r, 5));
+    return prevented;
+  };
+
+  // .key 変換が OFF でも pptx 変換が ON なら pptx だけ横取りする
+  const pptxOnly = { alwaysConvertKeyToPdf: false, convertPptxToPdf: true };
+  assert.equal(await run(pptxOnly, "a.pptx"), true);
+  assert.equal(await run(pptxOnly, "a.key"), false);
+  // 逆に pptx 変換が OFF なら .key だけ横取りする
+  const keyOnly = { alwaysConvertKeyToPdf: true, convertPptxToPdf: false };
+  assert.equal(await run(keyOnly, "a.key"), true);
+  assert.equal(await run(keyOnly, "a.pptx"), false);
+});

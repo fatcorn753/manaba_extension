@@ -194,10 +194,6 @@
 
       const config = await ConfigLoader.load();
       const settings = await ConfigLoader.getSettings(config);
-      if (!settings.alwaysConvertKeyToPdf) {
-        return;
-      }
-
       const hostPattern = new RegExp(config.manaba.hostPattern, "i");
       const isFromManaba = this.#isManabaDownload(url, item.referrer, hostPattern);
       if (!isFromManaba) {
@@ -214,18 +210,22 @@
         return;
       }
 
-      // 元の .key ダウンロードをキャンセルし、PDF へ変換して再保存する
+      // 拡張子ごとの ON/OFF。無効なら元のダウンロードを止めずに素通しする
+      const isPptx = FilenameUtils.hasExtensionInNameOrUrl(candidateName, "pptx") ||
+        FilenameUtils.hasExtensionInNameOrUrl(url, "pptx");
+      const enabled = isPptx
+        ? settings.convertPptxToPdf !== false
+        : Boolean(settings.alwaysConvertKeyToPdf);
+      if (!enabled) {
+        return;
+      }
+
+      // 元の .key / .pptx ダウンロードをキャンセルし、PDF へ変換して再保存する
       try {
         await BrowserApi.cancelDownload(item.id);
         await BrowserApi.eraseDownload({ id: item.id });
       } catch {
         // 既に完了していた場合等は続行
-      }
-
-      const isPptx = FilenameUtils.hasExtensionInNameOrUrl(candidateName, "pptx") ||
-        FilenameUtils.hasExtensionInNameOrUrl(url, "pptx");
-      if (isPptx && settings.convertPptxToPdf === false) {
-        return;
       }
 
       const sourceFilename = candidateName || "presentation.key";
