@@ -61,12 +61,14 @@
       const renameInput = form.elements.namedItem("renameFeatureEnabled");
       const keyPdfInput = form.elements.namedItem("alwaysConvertKeyToPdf");
       const fallbackInput = form.elements.namedItem("keepOriginalKeyOnFail");
+      const pptxInput = form.elements.namedItem("convertPptxToPdf");
       const multiPreviewInput = form.elements.namedItem("multiPreviewEnabled");
       const pdfPreviewInput = form.elements.namedItem("pdfPreviewEnabled");
       const endpointInput = form.elements.namedItem("converterEndpointUrl");
 
       if (renameInput) renameInput.checked = Boolean(settings.renameFeatureEnabled);
       if (keyPdfInput) keyPdfInput.checked = Boolean(settings.alwaysConvertKeyToPdf);
+      if (pptxInput) pptxInput.checked = Boolean(settings.convertPptxToPdf ?? true);
       if (fallbackInput) fallbackInput.checked = Boolean(settings.keepOriginalKeyOnFail);
       if (multiPreviewInput) {
         multiPreviewInput.checked = Boolean(settings.multiPreviewEnabled ?? true);
@@ -81,6 +83,7 @@
       await root.ConfigLoader.saveSettings(this.config, {
         renameFeatureEnabled: Boolean(form.elements.namedItem("renameFeatureEnabled")?.checked),
         alwaysConvertKeyToPdf: Boolean(form.elements.namedItem("alwaysConvertKeyToPdf")?.checked),
+        convertPptxToPdf: Boolean(form.elements.namedItem("convertPptxToPdf")?.checked),
         keepOriginalKeyOnFail: Boolean(form.elements.namedItem("keepOriginalKeyOnFail")?.checked),
         multiPreviewEnabled: Boolean(form.elements.namedItem("multiPreviewEnabled")?.checked),
         pdfPreviewEnabled: Boolean(form.elements.namedItem("pdfPreviewEnabled")?.checked),

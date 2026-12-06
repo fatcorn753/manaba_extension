@@ -208,8 +208,8 @@
       const candidateName = headerEntry?.filename || item.filename ||
         FilenameUtils.extractFilenameFromUrl(url);
       if (
-        !FilenameUtils.isKeyFileNameOrUrl(candidateName) &&
-        !FilenameUtils.isKeyFileNameOrUrl(url)
+        !FilenameUtils.isConvertibleSlideNameOrUrl(candidateName) &&
+        !FilenameUtils.isConvertibleSlideNameOrUrl(url)
       ) {
         return;
       }
@@ -220,6 +220,12 @@
         await BrowserApi.eraseDownload({ id: item.id });
       } catch {
         // 既に完了していた場合等は続行
+      }
+
+      const isPptx = FilenameUtils.hasExtensionInNameOrUrl(candidateName, "pptx") ||
+        FilenameUtils.hasExtensionInNameOrUrl(url, "pptx");
+      if (isPptx && settings.convertPptxToPdf === false) {
+        return;
       }
 
       const sourceFilename = candidateName || "presentation.key";

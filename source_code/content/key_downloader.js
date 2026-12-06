@@ -135,7 +135,7 @@
       for (const anchor of anchors) {
         if (anchor.dataset?.manabaExtBypass === "true") continue;
         const filename = ManabaKeyDownloader.detectKeyFilename(anchor);
-        if (!filename) continue;
+        if (!filename || !this.#isConversionEnabledFor(filename)) continue;
 
         let normalizedUrl = "";
         try {
@@ -420,11 +420,17 @@
         root.FilenameUtils.extractFilenameFromUrl(anchor.href),
       ];
       for (const candidate of candidates) {
-        if (candidate && root.FilenameUtils.isKeyFileNameOrUrl(candidate)) {
+        if (candidate && root.FilenameUtils.isConvertibleSlideNameOrUrl(candidate)) {
           return candidate.trim();
         }
       }
       return "";
+    }
+
+    /** .pptx は convertPptxToPdf 設定が有効なときだけ変換対象にする (未設定は有効扱い) */
+    #isConversionEnabledFor(filename) {
+      if (!root.FilenameUtils.hasExtensionInNameOrUrl(filename, "pptx")) return true;
+      return this.settings.convertPptxToPdf ?? true;
     }
 
     #onDocumentClick(event) {
@@ -437,7 +443,7 @@
       if (!anchor || anchor.dataset.manabaExtBypass === "true") return;
 
       const keyFilename = ManabaKeyDownloader.detectKeyFilename(anchor);
-      if (!keyFilename) return;
+      if (!keyFilename || !this.#isConversionEnabledFor(keyFilename)) return;
 
       event.preventDefault();
       event.stopPropagation();

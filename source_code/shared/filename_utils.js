@@ -77,8 +77,8 @@
     static toPdfFilename(filename) {
       const { filename: safe } = FilenameUtils.sanitizeFilename(filename || "presentation.key");
       const base = safe || "presentation.key";
-      if (/\.key$/i.test(base)) {
-        return base.replace(/\.key$/i, ".pdf");
+      if (/\.(?:key|pptx)$/i.test(base)) {
+        return base.replace(/\.(?:key|pptx)$/i, ".pdf");
       }
       if (/\.pdf$/i.test(base)) {
         return base;
@@ -109,6 +109,16 @@
      */
     static isKeyFileNameOrUrl(value) {
       return FilenameUtils.hasExtensionInNameOrUrl(value, "key");
+    }
+
+    /**
+     * パスや URL 文字列から PDF 変換対象 (.key / .pptx) かどうか判定する
+     * @param {string} value
+     * @returns {boolean}
+     */
+    static isConvertibleSlideNameOrUrl(value) {
+      return FilenameUtils.hasExtensionInNameOrUrl(value, "key") ||
+        FilenameUtils.hasExtensionInNameOrUrl(value, "pptx");
     }
 
     /**

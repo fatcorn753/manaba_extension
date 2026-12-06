@@ -78,3 +78,10 @@ Deno.test("FilenameUtils.isPdfFileNameOrUrl: クエリ付き URL や大文字拡
   assert.equal(FilenameUtils.isPdfFileNameOrUrl("https://cit.manaba.jp/files/a.key"), false);
   assert.equal(FilenameUtils.isPdfFileNameOrUrl(""), false);
 });
+
+Deno.test("FilenameUtils: .pptx を変換対象と判定し .pdf 名へ変換する", () => {
+  assert.equal(FilenameUtils.isConvertibleSlideNameOrUrl("lecture.PPTX"), true);
+  assert.equal(FilenameUtils.isConvertibleSlideNameOrUrl("lecture.key?x=1"), true);
+  assert.equal(FilenameUtils.isConvertibleSlideNameOrUrl("lecture.docx"), false);
+  assert.equal(FilenameUtils.toPdfFilename("第6課.pptx"), "第6課.pdf");
+});

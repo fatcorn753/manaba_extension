@@ -66,6 +66,11 @@
         return { ok: false, reason: "empty_input" };
       }
 
+      // .pptx は key2pdf 内蔵の pptx レンダラでブラウザ内変換する (サーバー・内蔵 Preview 抽出は使わない)
+      if (/\.pptx$/i.test(String(options.filename || ""))) {
+        return await this.#tryRenderPptxPdf(keyBytes);
+      }
+
       // すでに PDF として取得できている場合はそのまま返す
       if (KeynoteConverter.isValidPdfBytes(keyBytes)) {
         return { ok: true, pdfBytes: keyBytes, source: "already-pdf" };
@@ -104,6 +109,30 @@
             : embeddedResult.reason) ||
           "embedded_preview_not_found",
       };
+    }
+
+    async #tryRenderPptxPdf(pptxBytes) {
+      const engine = globalThis.Key2Pdf?.Key2Pdf;
+      if (!engine?.renderPptxToPdf) {
+        return { ok: false, reason: "pptx_renderer_unavailable" };
+      }
+      try {
+        const rendered = await engine.renderPptxToPdf(pptxBytes);
+        if (!rendered?.ok || !KeynoteConverter.isValidPdfBytes(rendered.pdfBytes)) {
+          return { ok: false, reason: rendered?.reason || "pptx_render_failed" };
+        }
+        return {
+          ok: true,
+          pdfBytes: rendered.pdfBytes,
+          source: "pptx-renderer",
+          pageCount: rendered.pageCount,
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          reason: `pptx_render_error:${err instanceof Error ? err.message : String(err)}`,
+        };
+      }
     }
 
     async #tryRenderIworkPdf(keyBytes) {

@@ -129,3 +129,27 @@ Deno.test("KeynoteConverter: エンドポイント失敗時も内蔵 .iwa レン
     globalThis.ManabaExt.IworkPdfRenderer = originalRenderer;
   }
 });
+
+Deno.test("KeynoteConverter: .pptx は key2pdf の pptx レンダラへ渡し、未搭載なら明確な理由を返す", async () => {
+  const bytes = new Uint8Array([1, 2, 3]);
+  const converter = new KeynoteConverter();
+  const original = globalThis.Key2Pdf;
+  try {
+    globalThis.Key2Pdf = undefined;
+    const missing = await converter.convert(bytes, { filename: "a.pptx" });
+    assert.deepEqual(missing, { ok: false, reason: "pptx_renderer_unavailable" });
+
+    const pdf = new TextEncoder().encode("%PDF-1.4\n%%EOF");
+    globalThis.Key2Pdf = {
+      Key2Pdf: {
+        renderPptxToPdf: () => Promise.resolve({ ok: true, pdfBytes: pdf, pageCount: 2 }),
+      },
+    };
+    const ok = await converter.convert(bytes, { filename: "a.pptx" });
+    assert.equal(ok.ok, true);
+    assert.equal(ok.source, "pptx-renderer");
+    assert.equal(ok.pageCount, 2);
+  } finally {
+    globalThis.Key2Pdf = original;
+  }
+});

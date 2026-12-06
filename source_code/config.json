@@ -3,6 +3,7 @@
     "renameFeatureEnabled": true,
     "alwaysConvertKeyToPdf": true,
     "keepOriginalKeyOnFail": true,
+    "convertPptxToPdf": true,
     "multiPreviewEnabled": true,
     "pdfPreviewEnabled": true,
     "converterEndpointUrl": ""
