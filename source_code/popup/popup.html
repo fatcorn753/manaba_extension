@@ -10,7 +10,7 @@
     <main class="popup-root">
       <header class="popup-header">
         <h1 data-field="title">manaba Extension</h1>
-        <p data-field="subtitle">提出ファイルリネーム &amp; .key 自動 PDF 変換</p>
+        <p data-field="subtitle">提出ファイルリネーム &amp; .key / .pptx 自動 PDF 変換</p>
       </header>
 
       <form class="settings-form" data-form="settings">
@@ -37,15 +37,15 @@
             <input type="checkbox" name="convertPptxToPdf">
             <span>
               <strong>.pptx も .pdf に変換して保存</strong>
-              <small>PowerPoint (.pptx) も拡張機能内で PDF 化します。上の .key 変換が ON のときだけ有効です</small>
+              <small>拡張機能内で PowerPoint（.pptx）も PDF 化して保存します。上の .key 変換が有効なときだけ動作します</small>
             </span>
           </label>
 
           <label class="toggle-row">
             <input type="checkbox" name="keepOriginalKeyOnFail">
             <span>
-              <strong>PDF 変換できない場合は元の .key を保存</strong>
-              <small>万一解析に失敗した場合に元の .key ファイルをフォールバック保存します</small>
+              <strong>PDF 変換できない場合は元の .key / .pptx を保存</strong>
+              <small>万一解析に失敗した場合に元の .key / .pptx ファイルをフォールバック保存します</small>
             </span>
           </label>
 
@@ -53,7 +53,7 @@
             <input type="checkbox" name="multiPreviewEnabled">
             <span>
               <strong>manaba プレビューの複数同時表示</strong>
-              <small>「表示」ボタンを毎回別ウィンドウで開き、複数資料や事前変換済み .key を並べて見られるようにします</small>
+              <small>「表示」ボタンを毎回別ウィンドウで開き、複数資料や事前変換済み .key / .pptx を並べて見られるようにします</small>
             </span>
           </label>
 
@@ -80,6 +80,7 @@
             <small>
               未入力のままでも拡張機能単体で .key → .pdf 変換が動作します。
               Apple Keynote 実機そのままのフォント・レイアウト再現を優先したい場合のみ設定してください。
+              なお変換サーバーは .key のみに使われ、.pptx は常に拡張機能内で変換します。
             </small>
           </label>
           <menu class="form-actions">

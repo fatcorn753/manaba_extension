@@ -104,9 +104,9 @@
     "keyConvertedIworkNotice": "{filename} を拡張機能内で PDF 変換しました。",
     "keyConvertedEndpointNotice": "{filename} を変換サーバー経由で PDF 化しました。",
     "keyConvertUnsupportedNotice": "{filename} を PDF 変換できませんでした（詳細: {reason}）。設定で外部変換サーバーURLも指定できます。",
-    "keyFallbackDownloadNotice": "PDF 変換できないため元の .key ファイルを保存します: {filename}",
+    "keyFallbackDownloadNotice": "PDF 変換できないため元の .key / .pptx ファイルを保存します: {filename}",
     "keyPreviewLoadingLabel": "PDF準備中…",
-    "keyPreviewLoadingTitle": "ページ読み込み時に .key を PDF へ事前変換しています",
+    "keyPreviewLoadingTitle": "ページ読み込み時に .key / .pptx を PDF へ事前変換しています",
     "keyPreviewReadyLabel": "PDF表示",
     "keyPreviewReadyTitle": "{filename} をプレビュー表示（クリックで別ウィンドウを開きます）",
     "keyPreviewFailedLabel": "PDF変換不可",
@@ -116,7 +116,7 @@
   },
   "popup": {
     "title": "manaba Extension 設定",
-    "subtitle": "提出ファイルリネーム & .key 自動 PDF 変換",
+    "subtitle": "提出ファイルリネーム & .key / .pptx 自動 PDF 変換",
     "savedStatus": "設定を保存しました",
     "invalidUrlStatus": "URL は http:// または https:// で始めてください",
     "clearedStatus": "変換サーバーURLをクリアしました"
