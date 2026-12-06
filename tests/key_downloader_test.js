@@ -280,3 +280,30 @@ Deno.test("ManabaKeyDownloader: content fetch が空配列を返した場合は 
     delete globalThis.chrome;
   }
 });
+
+Deno.test("ManabaKeyDownloader.removeInjectedPreviewButtons: PDF プレビュー用ボタンを誤って削除しない", async () => {
+  const configText = await Deno.readTextFile(
+    new URL("../source_code/config.json", import.meta.url),
+  );
+  const config = JSON.parse(configText);
+
+  let queriedSelector = "";
+  let keyBtnRemoved = false;
+  const mockDoc = {
+    querySelectorAll: (sel) => {
+      if (sel.includes('[data-manaba-ext-action="preview"]')) {
+        queriedSelector = sel;
+        return [{ remove: () => (keyBtnRemoved = true) }];
+      }
+      return [];
+    },
+  };
+
+  const downloader = new ManabaKeyDownloader(config, { showFormattedToast: () => {} }, {
+    documentRef: mockDoc,
+  });
+  downloader.removeInjectedPreviewButtons();
+
+  assert.equal(keyBtnRemoved, true);
+  assert.equal(queriedSelector.includes(':not([data-manaba-ext-preview-kind="pdf"])'), true);
+});

@@ -62,6 +62,7 @@
       const keyPdfInput = form.elements.namedItem("alwaysConvertKeyToPdf");
       const fallbackInput = form.elements.namedItem("keepOriginalKeyOnFail");
       const multiPreviewInput = form.elements.namedItem("multiPreviewEnabled");
+      const pdfPreviewInput = form.elements.namedItem("pdfPreviewEnabled");
       const endpointInput = form.elements.namedItem("converterEndpointUrl");
 
       if (renameInput) renameInput.checked = Boolean(settings.renameFeatureEnabled);
@@ -69,6 +70,9 @@
       if (fallbackInput) fallbackInput.checked = Boolean(settings.keepOriginalKeyOnFail);
       if (multiPreviewInput) {
         multiPreviewInput.checked = Boolean(settings.multiPreviewEnabled ?? true);
+      }
+      if (pdfPreviewInput) {
+        pdfPreviewInput.checked = Boolean(settings.pdfPreviewEnabled ?? true);
       }
       if (endpointInput) endpointInput.value = String(settings.converterEndpointUrl || "");
     }
@@ -79,6 +83,7 @@
         alwaysConvertKeyToPdf: Boolean(form.elements.namedItem("alwaysConvertKeyToPdf")?.checked),
         keepOriginalKeyOnFail: Boolean(form.elements.namedItem("keepOriginalKeyOnFail")?.checked),
         multiPreviewEnabled: Boolean(form.elements.namedItem("multiPreviewEnabled")?.checked),
+        pdfPreviewEnabled: Boolean(form.elements.namedItem("pdfPreviewEnabled")?.checked),
       });
       this.showStatus(this.config.popup.savedStatus, "info");
     }

@@ -110,9 +110,9 @@
     }
 
     removeInjectedPreviewButtons() {
-      this.doc?.querySelectorAll?.('[data-manaba-ext-action="preview"]').forEach((el) =>
-        el.remove()
-      );
+      this.doc?.querySelectorAll?.(
+        '[data-manaba-ext-action="preview"]:not([data-manaba-ext-preview-kind="pdf"])',
+      ).forEach((el) => el.remove());
       this.doc?.querySelectorAll?.("[data-manaba-ext-key-preview-bound]").forEach((el) => {
         delete el.dataset.manabaExtKeyPreviewBound;
       });
@@ -179,12 +179,15 @@
 
     #createPreviewButton() {
       if (typeof this.ui?.createPreviewButton === "function") {
-        return this.ui.createPreviewButton();
+        const btn = this.ui.createPreviewButton();
+        btn.dataset.manabaExtPreviewKind = "key";
+        return btn;
       }
       const btn = this.doc.createElement("button");
       btn.type = "button";
       btn.className = "manaba-ext-preview-btn";
       btn.dataset.manabaExtAction = "preview";
+      btn.dataset.manabaExtPreviewKind = "key";
       btn.dataset.state = "loading";
       btn.textContent = this.config.ui.keyPreviewLoadingLabel || "PDF準備中…";
       btn.title = this.config.ui.keyPreviewLoadingTitle || "";

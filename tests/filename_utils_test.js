@@ -66,3 +66,15 @@ Deno.test("FilenameUtils.isKeyFileNameOrUrl: クエリ付き URL やファイル
   assert.equal(FilenameUtils.isKeyFileNameOrUrl("https://cit.manaba.jp/files/a.key?dl=1"), true);
   assert.equal(FilenameUtils.isKeyFileNameOrUrl("https://cit.manaba.jp/files/a.pdf"), false);
 });
+
+Deno.test("FilenameUtils.isPdfFileNameOrUrl: クエリ付き URL や大文字拡張子を正しく判定する", () => {
+  assert.equal(
+    FilenameUtils.isPdfFileNameOrUrl(
+      "https://cit.manaba.jp/ct/course_1671612_news_1945572__2417063741/seat.pdf?view=full",
+    ),
+    true,
+  );
+  assert.equal(FilenameUtils.isPdfFileNameOrUrl("HANDOUT.PDF"), true);
+  assert.equal(FilenameUtils.isPdfFileNameOrUrl("https://cit.manaba.jp/files/a.key"), false);
+  assert.equal(FilenameUtils.isPdfFileNameOrUrl(""), false);
+});
