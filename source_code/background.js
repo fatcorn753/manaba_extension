@@ -94,7 +94,7 @@
       for (const header of headers) {
         if (String(header.name || "").toLowerCase() === "content-disposition") {
           const filename = FilenameUtils.extractFilenameFromContentDisposition(header.value || "");
-          if (filename && FilenameUtils.isKeyFileNameOrUrl(filename)) {
+          if (filename && FilenameUtils.isConvertibleSlideNameOrUrl(filename)) {
             this.headerFilenameByUrl.set(details.url, {
               filename,
               timestamp: Date.now(),
