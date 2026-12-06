@@ -1,0 +1,33 @@
+name: Collect Signed Firefox XPI
+
+on:
+  schedule:
+    # 30分おきに AMO で承認済みとなった未回収の XPI を確認する
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: collect-signed-xpi
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Check and upload signed XPI if approved
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: deno run --allow-read --allow-write --allow-net --allow-run --allow-env scripts/collect_signed_xpi.js
