@@ -87,6 +87,22 @@
     }
 
     /**
+     * 元のスライドファイル名から、埋め込み動画の保存名 (例: 講義_slide3_video1.mp4) を作る
+     * @param {string} sourceFilename
+     * @param {number} slide 1 始まりのスライド番号
+     * @param {number} index 1 始まりの通し番号
+     * @param {string} ext 拡張子 (ドット無し)
+     * @param {string} [kind]
+     * @returns {string}
+     */
+    static toMediaFilename(sourceFilename, slide, index, ext, kind = "video") {
+      const { filename: safe } = FilenameUtils.sanitizeFilename(sourceFilename || "presentation");
+      const stem = (safe || "presentation").replace(/\.[^./\\]+$/, "");
+      const safeExt = String(ext || "mp4").replace(/[^a-z0-9]/gi, "").toLowerCase() || "mp4";
+      return `${stem}_slide${slide}_${kind}${index}.${safeExt}`;
+    }
+
+    /**
      * パスや URL 文字列が指定拡張子で終わるか判定する
      * @param {string} value
      * @param {string} extension

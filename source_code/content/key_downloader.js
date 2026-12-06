@@ -1,6 +1,18 @@
 // content/key_downloader.js — manaba 上の .key ファイルダウンロードを検知し PDF へ変換して保存
 
 (() => {
+  const MEDIA_MIME = {
+    mp4: "video/mp4",
+    m4v: "video/x-m4v",
+    mov: "video/quicktime",
+    wmv: "video/x-ms-wmv",
+    avi: "video/x-msvideo",
+    mpg: "video/mpeg",
+    mpeg: "video/mpeg",
+    webm: "video/webm",
+    mkv: "video/x-matroska",
+  };
+
   const root = globalThis.ManabaExt ?? (globalThis.ManabaExt = {});
 
   /**
@@ -501,6 +513,7 @@
           ? (this.config.ui.keyConvertedIworkNotice || this.config.ui.keyConvertedEmbeddedNotice)
           : this.config.ui.keyConvertedEmbeddedNotice;
         this.ui.showFormattedToast(noticeTpl, { filename: pdfFilename }, "info");
+        await this.#saveEmbeddedVideos(normalizedUrl, sourceFilename);
         return { ok: true, filename: pdfFilename, source: result.source };
       }
 
@@ -524,6 +537,29 @@
       }
 
       return { ok: false, reason: result.reason };
+    }
+
+    /** .pptx に動画が埋め込まれていれば、設定が ON のとき無変換で別ファイルとして保存する */
+    async #saveEmbeddedVideos(url, sourceFilename) {
+      if (!this.settings.savePptxVideos) return;
+      if (!root.FilenameUtils.hasExtensionInNameOrUrl(sourceFilename, "pptx")) return;
+      const engine = globalThis.Key2Pdf?.Key2Pdf;
+      if (!engine?.extractPptxMedia) return;
+      const fetched = await this.#fetchKeyBytes(url);
+      if (!fetched.ok) return;
+      const extracted = await engine.extractPptxMedia(fetched.bytes).catch(() => null);
+      const media = extracted?.ok ? extracted.media : [];
+      media.forEach((m, i) => {
+        const name = root.FilenameUtils.toMediaFilename(sourceFilename, m.slide, i + 1, m.ext);
+        this.#triggerBlobDownload(m.bytes, name, MEDIA_MIME[m.ext] || "application/octet-stream");
+      });
+      if (media.length > 0) {
+        this.ui.showFormattedToast(
+          this.config.ui.pptxVideoSavedNotice,
+          { filename: sourceFilename, count: String(media.length) },
+          "info",
+        );
+      }
     }
 
     #triggerBlobDownload(bytes, filename, mimeType) {

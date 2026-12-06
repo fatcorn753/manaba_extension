@@ -244,6 +244,9 @@
 
         if (result.ok) {
           await this.#saveBytesAsDownload(result.pdfBytes, pdfFilename, "application/pdf");
+          if (isPptx && settings.savePptxVideos) {
+            await this.#saveEmbeddedVideos(keyBytes, sourceFilename);
+          }
           this.#notifyTab(item.tabId, {
             type: "KEY_CONVERT_STATUS",
             ok: true,
@@ -275,6 +278,28 @@
           this.bypassUrls.set(url, Date.now() + BYPASS_CACHE_TTL_MS);
           await BrowserApi.download({ url, conflictAction: "uniquify" });
         }
+      }
+    }
+
+    /** .pptx 内の動画を無変換で別ファイルとして保存する (失敗しても PDF 保存は妨げない) */
+    async #saveEmbeddedVideos(pptxBytes, sourceFilename) {
+      const engine = globalThis.Key2Pdf?.Key2Pdf;
+      if (!engine?.extractPptxMedia) return;
+      try {
+        const extracted = await engine.extractPptxMedia(pptxBytes);
+        const media = extracted?.ok ? extracted.media : [];
+        let index = 0;
+        for (const m of media) {
+          index += 1;
+          const name = FilenameUtils.toMediaFilename(sourceFilename, m.slide, index, m.ext);
+          await this.#saveBytesAsDownload(
+            m.bytes,
+            name,
+            `video/${m.ext === "mov" ? "quicktime" : m.ext}`,
+          );
+        }
+      } catch {
+        // 動画保存の失敗は PDF 変換結果に影響させない
       }
     }
 

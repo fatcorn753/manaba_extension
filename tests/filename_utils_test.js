@@ -85,3 +85,8 @@ Deno.test("FilenameUtils: .pptx を変換対象と判定し .pdf 名へ変換す
   assert.equal(FilenameUtils.isConvertibleSlideNameOrUrl("lecture.docx"), false);
   assert.equal(FilenameUtils.toPdfFilename("第6課.pptx"), "第6課.pdf");
 });
+
+Deno.test("FilenameUtils.toMediaFilename: 元ファイル名から動画の保存名を作る", () => {
+  assert.equal(FilenameUtils.toMediaFilename("第6課.pptx", 3, 1, "MP4"), "第6課_slide3_video1.mp4");
+  assert.equal(FilenameUtils.toMediaFilename("a.b.pptx", 1, 2, "mov"), "a.b_slide1_video2.mov");
+});
