@@ -103,6 +103,17 @@
     }
 
     /**
+     * 埋め込みメディアをまとめる ZIP のファイル名 (例: 講義_media.zip) を作る
+     * @param {string} sourceFilename
+     * @returns {string}
+     */
+    static toMediaZipFilename(sourceFilename) {
+      const { filename: safe } = FilenameUtils.sanitizeFilename(sourceFilename || "presentation");
+      const stem = (safe || "presentation").replace(/\.[^./\\]+$/, "");
+      return `${stem}_media.zip`;
+    }
+
+    /**
      * パスや URL 文字列が指定拡張子で終わるか判定する
      * @param {string} value
      * @param {string} extension

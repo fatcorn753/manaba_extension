@@ -5,6 +5,7 @@ importScripts(
   "shared/browser_api.js",
   "shared/filename_utils.js",
   "shared/zip_reader.js",
+  "shared/zip_writer.js",
   "shared/pdf_builder.js",
   "shared/iwork_pdf_renderer.js",
   "shared/key_converter.js",

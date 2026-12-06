@@ -76,6 +76,7 @@
       const fallbackInput = form.elements.namedItem("keepOriginalKeyOnFail");
       const pptxInput = form.elements.namedItem("convertPptxToPdf");
       const videoInput = form.elements.namedItem("savePptxMedia");
+      const zipInput = form.elements.namedItem("zipPptxMedia");
       const multiPreviewInput = form.elements.namedItem("multiPreviewEnabled");
       const pdfPreviewInput = form.elements.namedItem("pdfPreviewEnabled");
       const endpointInput = form.elements.namedItem("converterEndpointUrl");
@@ -84,6 +85,7 @@
       if (keyPdfInput) keyPdfInput.checked = Boolean(settings.alwaysConvertKeyToPdf);
       if (pptxInput) pptxInput.checked = Boolean(settings.convertPptxToPdf ?? true);
       if (videoInput) videoInput.checked = Boolean(settings.savePptxMedia);
+      if (zipInput) zipInput.checked = Boolean(settings.zipPptxMedia);
       if (fallbackInput) fallbackInput.checked = Boolean(settings.keepOriginalKeyOnFail);
       if (multiPreviewInput) {
         multiPreviewInput.checked = Boolean(settings.multiPreviewEnabled ?? true);
@@ -100,6 +102,7 @@
         alwaysConvertKeyToPdf: Boolean(form.elements.namedItem("alwaysConvertKeyToPdf")?.checked),
         convertPptxToPdf: Boolean(form.elements.namedItem("convertPptxToPdf")?.checked),
         savePptxMedia: Boolean(form.elements.namedItem("savePptxMedia")?.checked),
+        zipPptxMedia: Boolean(form.elements.namedItem("zipPptxMedia")?.checked),
         keepOriginalKeyOnFail: Boolean(form.elements.namedItem("keepOriginalKeyOnFail")?.checked),
         multiPreviewEnabled: Boolean(form.elements.namedItem("multiPreviewEnabled")?.checked),
         pdfPreviewEnabled: Boolean(form.elements.namedItem("pdfPreviewEnabled")?.checked),

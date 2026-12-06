@@ -245,7 +245,7 @@
         if (result.ok) {
           await this.#saveBytesAsDownload(result.pdfBytes, pdfFilename, "application/pdf");
           if (isPptx && settings.savePptxMedia) {
-            await this.#saveEmbeddedVideos(keyBytes, sourceFilename);
+            await this.#saveEmbeddedVideos(keyBytes, sourceFilename, settings);
           }
           this.#notifyTab(item.tabId, {
             type: "KEY_CONVERT_STATUS",
@@ -282,12 +282,30 @@
     }
 
     /** .pptx 内の動画を無変換で別ファイルとして保存する (失敗しても PDF 保存は妨げない) */
-    async #saveEmbeddedVideos(pptxBytes, sourceFilename) {
+    async #saveEmbeddedVideos(pptxBytes, sourceFilename, settings) {
       const engine = globalThis.Key2Pdf?.Key2Pdf;
       if (!engine?.extractPptxMedia) return;
       try {
         const extracted = await engine.extractPptxMedia(pptxBytes, { includeAudio: true });
         const media = extracted?.ok ? extracted.media : [];
+        if (settings.zipPptxMedia && media.length >= 2) {
+          try {
+            const zipped = root.ZipWriter.build(
+              media.map((m, i) => ({
+                name: `slide${m.slide}_${m.kind}${i + 1}.${m.ext}`,
+                data: m.bytes,
+              })),
+            );
+            await this.#saveBytesAsDownload(
+              zipped,
+              FilenameUtils.toMediaZipFilename(sourceFilename),
+              "application/zip",
+            );
+            return;
+          } catch {
+            // ZIP 化できなければ個別保存へ戻す
+          }
+        }
         let index = 0;
         for (const m of media) {
           index += 1;

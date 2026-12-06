@@ -558,22 +558,48 @@
         () => null,
       );
       const media = extracted?.ok ? extracted.media : [];
-      media.forEach((m, i) => {
-        const name = root.FilenameUtils.toMediaFilename(
-          sourceFilename,
-          m.slide,
-          i + 1,
-          m.ext,
-          m.kind,
-        );
-        this.#triggerBlobDownload(m.bytes, name, MEDIA_MIME[m.ext] || "application/octet-stream");
-      });
+      const zipped = this.settings.zipPptxMedia && media.length >= 2
+        ? ManabaKeyDownloader.#tryZipMedia(media)
+        : null;
+      if (zipped) {
+        const zipName = root.FilenameUtils.toMediaZipFilename(sourceFilename);
+        this.#triggerBlobDownload(zipped, zipName, "application/zip");
+      } else {
+        media.forEach((m, i) => {
+          const name = root.FilenameUtils.toMediaFilename(
+            sourceFilename,
+            m.slide,
+            i + 1,
+            m.ext,
+            m.kind,
+          );
+          this.#triggerBlobDownload(
+            m.bytes,
+            name,
+            MEDIA_MIME[m.ext] || "application/octet-stream",
+          );
+        });
+      }
       if (media.length > 0) {
         this.ui.showFormattedToast(
           this.config.ui.pptxMediaSavedNotice,
           { filename: sourceFilename, count: String(media.length) },
           "info",
         );
+      }
+    }
+
+    /** メディアを無圧縮 ZIP にまとめる。4GB 超などで作れなければ null (個別保存へ戻す) */
+    static #tryZipMedia(media) {
+      try {
+        return root.ZipWriter.build(
+          media.map((m, i) => ({
+            name: `slide${m.slide}_${m.kind}${i + 1}.${m.ext}`,
+            data: m.bytes,
+          })),
+        );
+      } catch {
+        return null;
       }
     }
 

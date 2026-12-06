@@ -5,6 +5,7 @@
     "keepOriginalKeyOnFail": true,
     "convertPptxToPdf": true,
     "savePptxMedia": false,
+    "zipPptxMedia": false,
     "multiPreviewEnabled": true,
     "pdfPreviewEnabled": true,
     "converterEndpointUrl": ""
