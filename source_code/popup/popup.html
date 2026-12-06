@@ -41,15 +41,7 @@
             </span>
           </label>
 
-          <label class="toggle-row">
-            <input type="checkbox" name="keepOriginalKeyOnFail">
-            <span>
-              <strong>PDF 変換できない場合は元の .key / .pptx を保存</strong>
-              <small>万一解析に失敗した場合に元の .key / .pptx ファイルをフォールバック保存します</small>
-            </span>
-          </label>
-
-          <label class="toggle-row">
+          <label class="toggle-row toggle-row--child">
             <input type="checkbox" name="savePptxMedia" data-requires="convertPptxToPdf">
             <span>
               <strong>.pptx 内の動画・音声も別ファイルで保存</strong>
@@ -57,11 +49,19 @@
             </span>
           </label>
 
-          <label class="toggle-row">
+          <label class="toggle-row toggle-row--child toggle-row--grandchild">
             <input type="checkbox" name="zipPptxMedia" data-requires="savePptxMedia">
             <span>
               <strong>動画・音声を ZIP 1 つにまとめる</strong>
               <small>2 件以上あるとき、元名_media.zip 1 つにまとめます。上の設定が有効なときだけ動作します</small>
+            </span>
+          </label>
+
+          <label class="toggle-row">
+            <input type="checkbox" name="keepOriginalKeyOnFail">
+            <span>
+              <strong>PDF 変換できない場合は元の .key / .pptx を保存</strong>
+              <small>万一解析に失敗した場合に元の .key / .pptx ファイルをフォールバック保存します</small>
             </span>
           </label>
 

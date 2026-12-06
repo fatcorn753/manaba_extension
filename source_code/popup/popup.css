@@ -78,6 +78,17 @@ body {
   cursor: pointer;
 }
 
+/* 依存する設定は、依存先の下に字下げして階層を示す */
+.toggle-row--child {
+  margin-left: 12px;
+  padding-left: 10px;
+  border-left: 2px solid var(--border, rgba(127, 127, 127, 0.3));
+}
+
+.toggle-row--grandchild {
+  margin-left: 24px;
+}
+
 .toggle-row:has(> input:disabled) {
   opacity: 0.5;
   cursor: not-allowed;
