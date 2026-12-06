@@ -4,7 +4,7 @@
     "alwaysConvertKeyToPdf": true,
     "keepOriginalKeyOnFail": true,
     "convertPptxToPdf": true,
-    "savePptxVideos": false,
+    "savePptxMedia": false,
     "multiPreviewEnabled": true,
     "pdfPreviewEnabled": true,
     "converterEndpointUrl": ""
@@ -102,7 +102,7 @@
     "renameFailedNotice": "ファイル名の変更に失敗しました: {reason}",
     "keyConvertingNotice": "{filename} を PDF に変換しています…",
     "keyConvertedEmbeddedNotice": "{filename} をローカルで PDF 化しました。",
-    "pptxVideoSavedNotice": "{filename} に埋め込まれた動画を {count} 件保存しました。",
+    "pptxMediaSavedNotice": "{filename} に埋め込まれた動画・音声を {count} 件保存しました。",
     "keyConvertedIworkNotice": "{filename} を拡張機能内で PDF 変換しました。",
     "keyConvertedEndpointNotice": "{filename} を変換サーバー経由で PDF 化しました。",
     "keyConvertUnsupportedNotice": "{filename} を PDF 変換できませんでした（詳細: {reason}）。設定で外部変換サーバーURLも指定できます。",

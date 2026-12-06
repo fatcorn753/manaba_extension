@@ -11,6 +11,13 @@
     mpeg: "video/mpeg",
     webm: "video/webm",
     mkv: "video/x-matroska",
+    m4a: "audio/mp4",
+    mp3: "audio/mpeg",
+    wav: "audio/wav",
+    wma: "audio/x-ms-wma",
+    aac: "audio/aac",
+    ogg: "audio/ogg",
+    flac: "audio/flac",
   };
 
   const root = globalThis.ManabaExt ?? (globalThis.ManabaExt = {});
@@ -541,21 +548,29 @@
 
     /** .pptx に動画が埋め込まれていれば、設定が ON のとき無変換で別ファイルとして保存する */
     async #saveEmbeddedVideos(url, sourceFilename) {
-      if (!this.settings.savePptxVideos) return;
+      if (!this.settings.savePptxMedia) return;
       if (!root.FilenameUtils.hasExtensionInNameOrUrl(sourceFilename, "pptx")) return;
       const engine = globalThis.Key2Pdf?.Key2Pdf;
       if (!engine?.extractPptxMedia) return;
       const fetched = await this.#fetchKeyBytes(url);
       if (!fetched.ok) return;
-      const extracted = await engine.extractPptxMedia(fetched.bytes).catch(() => null);
+      const extracted = await engine.extractPptxMedia(fetched.bytes, { includeAudio: true }).catch(
+        () => null,
+      );
       const media = extracted?.ok ? extracted.media : [];
       media.forEach((m, i) => {
-        const name = root.FilenameUtils.toMediaFilename(sourceFilename, m.slide, i + 1, m.ext);
+        const name = root.FilenameUtils.toMediaFilename(
+          sourceFilename,
+          m.slide,
+          i + 1,
+          m.ext,
+          m.kind,
+        );
         this.#triggerBlobDownload(m.bytes, name, MEDIA_MIME[m.ext] || "application/octet-stream");
       });
       if (media.length > 0) {
         this.ui.showFormattedToast(
-          this.config.ui.pptxVideoSavedNotice,
+          this.config.ui.pptxMediaSavedNotice,
           { filename: sourceFilename, count: String(media.length) },
           "info",
         );

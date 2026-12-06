@@ -244,7 +244,7 @@
 
         if (result.ok) {
           await this.#saveBytesAsDownload(result.pdfBytes, pdfFilename, "application/pdf");
-          if (isPptx && settings.savePptxVideos) {
+          if (isPptx && settings.savePptxMedia) {
             await this.#saveEmbeddedVideos(keyBytes, sourceFilename);
           }
           this.#notifyTab(item.tabId, {
@@ -286,16 +286,16 @@
       const engine = globalThis.Key2Pdf?.Key2Pdf;
       if (!engine?.extractPptxMedia) return;
       try {
-        const extracted = await engine.extractPptxMedia(pptxBytes);
+        const extracted = await engine.extractPptxMedia(pptxBytes, { includeAudio: true });
         const media = extracted?.ok ? extracted.media : [];
         let index = 0;
         for (const m of media) {
           index += 1;
-          const name = FilenameUtils.toMediaFilename(sourceFilename, m.slide, index, m.ext);
+          const name = FilenameUtils.toMediaFilename(sourceFilename, m.slide, index, m.ext, m.kind);
           await this.#saveBytesAsDownload(
             m.bytes,
             name,
-            `video/${m.ext === "mov" ? "quicktime" : m.ext}`,
+            `${m.kind}/${m.ext === "mov" ? "quicktime" : m.ext === "m4a" ? "mp4" : m.ext}`,
           );
         }
       } catch {
