@@ -78,6 +78,11 @@ body {
   cursor: pointer;
 }
 
+.toggle-row:has(> input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .toggle-row > input[type="checkbox"] {
   margin-top: 3px;
   accent-color: var(--accent);

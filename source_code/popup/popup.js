@@ -29,9 +29,11 @@
       if (!form) return;
 
       this.#applySettingsToForm(form, settings);
+      this.#syncDependentToggles(form);
 
       form.addEventListener("change", (event) => {
         if (event.target?.type === "checkbox") {
+          this.#syncDependentToggles(form);
           this.#saveToggles(form).catch((err) => {
             this.showStatus(err instanceof Error ? err.message : String(err), "error");
           });
@@ -55,6 +57,17 @@
           this.showStatus(err instanceof Error ? err.message : String(err), "error");
         });
       });
+    }
+
+    /**
+     * data-requires で依存先を指定した設定は、依存先が OFF (または無効) の間グレーアウトする。
+     * 保存済みの値は変えず、操作だけを止める。DOM 順に処理するので多段の依存も解決できる
+     */
+    #syncDependentToggles(form) {
+      for (const input of form.querySelectorAll("input[data-requires]")) {
+        const required = form.elements.namedItem(input.dataset.requires);
+        input.disabled = !(required?.checked && !required.disabled);
+      }
     }
 
     #applySettingsToForm(form, settings) {
