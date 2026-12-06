@@ -50,7 +50,7 @@
           </label>
 
           <label class="toggle-row">
-            <input type="checkbox" name="savePptxMedia">
+            <input type="checkbox" name="savePptxMedia" data-requires="convertPptxToPdf">
             <span>
               <strong>.pptx 内の動画・音声も別ファイルで保存</strong>
               <small>スライド内の動画・音声を、変換せず元の形式（.mp4、.m4a など）で PDF とは別に保存します</small>
@@ -58,7 +58,7 @@
           </label>
 
           <label class="toggle-row">
-            <input type="checkbox" name="zipPptxMedia">
+            <input type="checkbox" name="zipPptxMedia" data-requires="savePptxMedia">
             <span>
               <strong>動画・音声を ZIP 1 つにまとめる</strong>
               <small>2 件以上あるとき、元名_media.zip 1 つにまとめます。上の設定が有効なときだけ動作します</small>
